@@ -24,9 +24,12 @@ node "$root/bench/filter-icu4c-data.mjs" "$config" "$data" "$scratch/icudt78l.da
 # Do not interpose ICU data or functions used by other native modules.
 printf '{ global: hi_datetime_range_utc; hi_datetime_range_format; local: *; };\n' > "$scratch/exports.map"
 soname=libhermes_intl_datetime.so
-"$ANDROID_NDK_BIN/${triple}24-clang++" -shared -fPIC -fvisibility=hidden -std=c++17 -O3 \
-  -ffunction-sections -fdata-sections -Wl,--gc-sections,--icf=safe \
-  -DHERMES_INTL_DATETIME_SHARED -static-libstdc++ -I"$source/common" -I"$source/i18n" \
+extra_flags=()
+if [[ -n "${ICU_LTO:-}" ]]; then extra_flags+=("$ICU_LTO"); fi
+if [[ -n "${ICU_DEFS:-}" ]]; then read -r -a defs <<< "$ICU_DEFS"; extra_flags+=("${defs[@]}"); fi
+"$ANDROID_NDK_BIN/${triple}24-clang++" -shared -fPIC -fvisibility=hidden -std=c++17 "${ICU_OPT:--O3}" \
+  -fno-exceptions -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -Wl,--gc-sections,--icf=safe \
+  ${extra_flags[@]+"${extra_flags[@]}"} -DHERMES_INTL_DATETIME_SHARED -static-libstdc++ -I"$source/common" -I"$source/i18n" \
   "$root/bench/datetime-range-icu4c.cpp" "$scratch/icu_data.S" \
   "$libs/libicui18n.a" "$libs/libicuuc.a" -Wl,--version-script,"$scratch/exports.map" \
   -Wl,-soname,"$soname" -Wl,-z,max-page-size=16384 -ldl -lm -o "$scratch/$soname"

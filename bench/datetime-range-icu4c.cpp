@@ -18,7 +18,6 @@
 #include <iostream>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,9 +29,7 @@ struct Formatter {
   bool prolepticGregorian;
 };
 
-void check(UErrorCode status) {
-  if (U_FAILURE(status)) throw std::runtime_error(u_errorName(status));
-}
+bool ok(UErrorCode status) { return U_SUCCESS(status); }
 
 bool hasCalendarData(const char* name) {
   UErrorCode status = U_ZERO_ERROR;
@@ -44,10 +41,10 @@ bool hasCalendarData(const char* name) {
   return calendar && status == U_ZERO_ERROR;
 }
 
-icu::Locale resolveLocale(const std::string& tag) {
+std::optional<icu::Locale> resolveLocale(const std::string& tag) {
   UErrorCode status = U_ZERO_ERROR;
   auto locale = icu::Locale::forLanguageTag(tag, status);
-  check(status);
+  if (!ok(status)) return {};
   const std::string language = locale.getLanguage();
   const std::string script = locale.getScript();
   // A request is not supported merely because ICU can format it via data fallback.
@@ -70,27 +67,29 @@ struct DatePattern {
   icu::UnicodeString skeleton;
 };
 
-DatePattern resolvePattern(const std::string& tag) {
+std::optional<DatePattern> resolvePattern(const std::string& tag) {
   UErrorCode status = U_ZERO_ERROR;
-  const auto locale = resolveLocale(tag);
+  const auto locOpt = resolveLocale(tag);
+  if (!locOpt) return {};
+  const auto& locale = *locOpt;
   // Select the actual pattern before extracting its skeleton, as V8 does.
   const auto generator = std::unique_ptr<icu::DateTimePatternGenerator>(
       icu::DateTimePatternGenerator::createInstance(locale, status));
-  check(status);
+  if (!ok(status)) return {};
   const auto pattern = generator->getBestPattern(icu::UnicodeString("yMMMd"), status);
-  check(status);
+  if (!ok(status)) return {};
   const auto skeleton = icu::DateTimePatternGenerator::staticGetSkeleton(pattern, status);
-  check(status);
-  return {locale, pattern, skeleton};
+  if (!ok(status)) return {};
+  return DatePattern{locale, pattern, skeleton};
 }
 
-Formatter formatter(const DatePattern& data) {
+std::optional<Formatter> formatter(const DatePattern& data) {
   UErrorCode status = U_ZERO_ERROR;
   auto interval = std::unique_ptr<icu::DateIntervalFormat>(
       icu::DateIntervalFormat::createInstance(data.skeleton, data.locale, status));
-  check(status);
+  if (!ok(status)) return {};
   auto single = std::make_unique<icu::SimpleDateFormat>(data.pattern, data.locale, status);
-  check(status);
+  if (!ok(status)) return {};
   interval->setTimeZone(*icu::TimeZone::getGMT());
   single->setTimeZone(*icu::TimeZone::getGMT());
   const auto* calendar = single->getCalendar();
@@ -99,7 +98,7 @@ Formatter formatter(const DatePattern& data) {
     // ISO 8601 uses Gregorian month names but has its own interval patterns.
     // ICU4C 78.3 may leave the month symbols empty for this calendar.
     const icu::DateFormatSymbols gregorian(data.locale, status);
-    check(status);
+    if (!ok(status)) return {};
     const auto setMonthNames = [&gregorian](icu::SimpleDateFormat& format) {
       icu::DateFormatSymbols symbols(*format.getDateFormatSymbols());
       for (auto context : {icu::DateFormatSymbols::FORMAT, icu::DateFormatSymbols::STANDALONE}) {
@@ -119,15 +118,19 @@ Formatter formatter(const DatePattern& data) {
   }
   const bool prolepticGregorian = iso8601 ||
       calendar->getDynamicClassID() == icu::GregorianCalendar::getStaticClassID();
-  return {std::move(interval), std::move(single), prolepticGregorian};
+  return Formatter{std::move(interval), std::move(single), prolepticGregorian};
 }
 
 class FormatterFactory {
  public:
-  Formatter create(const std::string& tag) {
+  std::optional<Formatter> create(const std::string& tag) {
     // Cache only the last locale's pattern for this fixed set of options.
     // Every construction still owns fresh, mutable ICU formatters.
-    if (!last_ || last_->first != tag) last_.emplace(tag, resolvePattern(tag));
+    if (!last_ || last_->first != tag) {
+      auto p = resolvePattern(tag);
+      if (!p) return {};
+      last_.emplace(tag, std::move(*p));
+    }
     return formatter(last_->second);
   }
 
@@ -136,26 +139,26 @@ class FormatterFactory {
 };
 
 #ifndef HERMES_INTL_DATETIME_SHARED
-UDate date(const std::string& iso) {
+std::optional<UDate> date(const std::string& iso) {
   int year, month, day;
   if (std::sscanf(iso.c_str(), "%d-%d-%d", &year, &month, &day) != 3) {
-    throw std::runtime_error("expected YYYY-MM-DD");
+    return {};
   }
   UErrorCode status = U_ZERO_ERROR;
   icu::GregorianCalendar cal(*icu::TimeZone::getGMT(), status);
-  check(status);
+  if (!ok(status)) return {};
   cal.setGregorianChange(-8.64e15, status);
-  check(status);
+  if (!ok(status)) return {};
   cal.clear();
   cal.set(year, month - 1, day);
   const auto result = cal.getTime(status);
-  check(status);
+  if (!ok(status)) return {};
   return result;
 }
 
 #endif
 
-std::string format(const Formatter& fmt, UDate start, UDate end) {
+std::optional<std::string> format(const Formatter& fmt, UDate start, UDate end) {
   start = std::trunc(start);
   end = std::trunc(end);
   UErrorCode status = U_ZERO_ERROR;
@@ -175,7 +178,7 @@ std::string format(const Formatter& fmt, UDate start, UDate end) {
     other->setTime(end, status);
     return fmt.interval->formatToValue(*historical, *other, status);
   }();
-  check(status);
+  if (!ok(status)) return {};
   icu::ConstrainedFieldPosition pos;
   pos.constrainCategory(UFIELD_CATEGORY_DATE_INTERVAL_SPAN);
   // V8 falls back to the original single-date formatter when ICU emits no span.
@@ -190,7 +193,7 @@ std::string format(const Formatter& fmt, UDate start, UDate end) {
   } else {
     text = value.toString(status);
   }
-  check(status);
+  if (!ok(status)) return {};
   std::string utf8;
   return text.toUTF8String(utf8);
 }
@@ -280,16 +283,18 @@ void appendPart(std::string& out, int typeId, int sourceId, const icu::UnicodeSt
   out += utf8;
 }
 
-std::string formatGeneral(const char* localeTag, const char* timeZoneId, const char* skeletonStr,
+std::optional<std::string> formatGeneral(const char* localeTag, const char* timeZoneId, const char* skeletonStr,
                           int dateStyle, int timeStyle, const char* hourCycle,
                           UDate start, UDate end, int mode) {
   start = std::trunc(start);
   end = std::trunc(end);
   UErrorCode status = U_ZERO_ERROR;
-  auto locale = resolveLocale(localeTag);
+  auto locOpt = resolveLocale(localeTag);
+  if (!locOpt) return {};
+  auto locale = *locOpt;
   if (hourCycle && *hourCycle) {
     locale.setUnicodeKeywordValue("hc", hourCycle, status);
-    check(status);
+    if (!ok(status)) return {};
   }
   std::unique_ptr<icu::SimpleDateFormat> single;
   icu::UnicodeString intervalSkeleton;
@@ -302,7 +307,7 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
     } else {
       raw = icu::DateFormat::createTimeInstance(toEStyle(timeStyle), locale);
     }
-    if (!raw) throw std::runtime_error("DateFormat::createInstance failed");
+    if (!raw) return {};
     single.reset(static_cast<icu::SimpleDateFormat*>(raw));
     icu::UnicodeString pattern;
     single->toPattern(pattern);
@@ -311,23 +316,23 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
       single->applyPattern(pattern);
     }
     intervalSkeleton = icu::DateTimePatternGenerator::staticGetSkeleton(pattern, status);
-    check(status);
+    if (!ok(status)) return {};
   } else {
     const auto generator = std::unique_ptr<icu::DateTimePatternGenerator>(
         icu::DateTimePatternGenerator::createInstance(locale, status));
-    check(status);
+    if (!ok(status)) return {};
     auto pattern = generator->getBestPattern(
         icu::UnicodeString::fromUTF8(skeletonStr), UDATPG_MATCH_HOUR_FIELD_LENGTH, status);
-    check(status);
+    if (!ok(status)) return {};
     if (hourCycle && *hourCycle) pattern = replaceHourCycleInPattern(pattern, hourCycle);
     single = std::make_unique<icu::SimpleDateFormat>(pattern, locale, status);
-    check(status);
+    if (!ok(status)) return {};
     intervalSkeleton = icu::DateTimePatternGenerator::staticGetSkeleton(pattern, status);
-    check(status);
+    if (!ok(status)) return {};
   }
   auto interval = std::unique_ptr<icu::DateIntervalFormat>(
       icu::DateIntervalFormat::createInstance(intervalSkeleton, locale, status));
-  check(status);
+  if (!ok(status)) return {};
   const auto zone = std::unique_ptr<icu::TimeZone>(
       icu::TimeZone::createTimeZone(icu::UnicodeString::fromUTF8(timeZoneId && *timeZoneId ? timeZoneId : "UTC")));
   interval->setTimeZone(*zone);
@@ -336,7 +341,7 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
   const bool iso8601 = std::strcmp(baseCal->getType(), "iso8601") == 0;
   if (iso8601) {
     const icu::DateFormatSymbols gregorian(locale, status);
-    check(status);
+    if (!ok(status)) return {};
     const auto setMonthNames = [&gregorian](icu::SimpleDateFormat& format) {
       icu::DateFormatSymbols symbols(*format.getDateFormatSymbols());
       for (auto context : {icu::DateFormatSymbols::FORMAT, icu::DateFormatSymbols::STANDALONE}) {
@@ -359,14 +364,14 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
   auto from = std::unique_ptr<icu::Calendar>(baseCal->clone());
   if (prolepticGregorian) {
     static_cast<icu::GregorianCalendar*>(from.get())->setGregorianChange(v8GregorianStart, status);
-    check(status);
+    if (!ok(status)) return {};
   }
   from->setTime(start, status);
-  check(status);
+  if (!ok(status)) return {};
   if (mode == 2) {
     icu::UnicodeString text;
     single->format(*from, text, nullptr, status);
-    check(status);
+    if (!ok(status)) return {};
     std::string utf8;
     return text.toUTF8String(utf8);
   }
@@ -375,7 +380,7 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
     icu::UnicodeString singleText;
     icu::FieldPositionIterator fpIter;
     single->format(*from, singleText, &fpIter, status);
-    check(status);
+    if (!ok(status)) return {};
     int32_t prevEnd = 0;
     icu::FieldPosition fp;
     while (fpIter.next(fp)) {
@@ -390,9 +395,9 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
   }
   auto to = std::unique_ptr<icu::Calendar>(from->clone());
   to->setTime(end, status);
-  check(status);
+  if (!ok(status)) return {};
   auto value = interval->formatToValue(*from, *to, status);
-  check(status);
+  if (!ok(status)) return {};
   if (mode == 0) {
     icu::ConstrainedFieldPosition pos;
     pos.constrainCategory(UFIELD_CATEGORY_DATE_INTERVAL_SPAN);
@@ -402,12 +407,12 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
     } else {
       text = value.toString(status);
     }
-    check(status);
+    if (!ok(status)) return {};
     std::string utf8;
     return text.toUTF8String(utf8);
   }
   icu::UnicodeString result = value.toString(status);
-  check(status);
+  if (!ok(status)) return {};
   int32_t spanStart[2] = {0, 0};
   int32_t spanLimit[2] = {0, 0};
   bool hasRange = false;
@@ -436,7 +441,7 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
       prevEnd = l;
     }
   }
-  check(status);
+  if (!ok(status)) return {};
   if (hasRange) {
     if (result.length() > prevEnd) {
       appendPart(out, 0, sourceFor(prevEnd, result.length()), result, prevEnd, result.length());
@@ -448,7 +453,7 @@ std::string formatGeneral(const char* localeTag, const char* timeZoneId, const c
   icu::UnicodeString singleText;
   icu::FieldPositionIterator fpIter;
   single->format(*from, singleText, &fpIter, status);
-  check(status);
+  if (!ok(status)) return {};
   prevEnd = 0;
   icu::FieldPosition fp;
   while (fpIter.next(fp)) {
@@ -494,32 +499,28 @@ void print(const std::vector<double>& samples) {
 // Result is owned by the caller and allocated with malloc.
 extern "C" __attribute__((visibility("default"))) char* hi_datetime_range_utc(
     const char* locale, double start, double end) noexcept {
-  try {
-    thread_local FormatterFactory factory;
-    const auto text = format(factory.create(locale), start, end);
-    auto* result = static_cast<char*>(std::malloc(text.size() + 1));
-    if (result) std::memcpy(result, text.c_str(), text.size() + 1);
-    return result;
-  } catch (...) {
-    return nullptr;
-  }
+  thread_local FormatterFactory factory;
+  auto f = factory.create(locale);
+  if (!f) return nullptr;
+  const auto text = format(*f, start, end);
+  if (!text) return nullptr;
+  auto* result = static_cast<char*>(std::malloc(text->size() + 1));
+  if (result) std::memcpy(result, text->c_str(), text->size() + 1);
+  return result;
 }
 
 extern "C" __attribute__((visibility("default"))) char* hi_datetime_range_format(
     const char* locale, const char* timeZone, const char* skeleton,
     int dateStyle, int timeStyle, const char* hourCycle,
     double start, double end, int parts) noexcept {
-  try {
-    const auto text = formatGeneral(locale, timeZone, skeleton, dateStyle, timeStyle, hourCycle, start, end, parts);
-    auto* result = static_cast<char*>(std::malloc(text.size() + 1));
-    if (result) std::memcpy(result, text.c_str(), text.size() + 1);
-    return result;
-  } catch (...) {
-    return nullptr;
-  }
+  const auto text = formatGeneral(locale, timeZone, skeleton, dateStyle, timeStyle, hourCycle, start, end, parts);
+  if (!text) return nullptr;
+  auto* result = static_cast<char*>(std::malloc(text->size() + 1));
+  if (result) std::memcpy(result, text->c_str(), text->size() + 1);
+  return result;
 }
 #else
-int main(int argc, char** argv) try {
+int main(int argc, char** argv) {
   const bool epochMs = argc == 2 && std::strcmp(argv[1], "--epoch-ms") == 0;
   if (argc != 1 && !epochMs) return 2;
   FormatterFactory factory;
@@ -529,32 +530,30 @@ int main(int argc, char** argv) try {
     const auto second = line.find('\t', first + 1);
     if (first == std::string::npos || second == std::string::npos) return 1;
     if (epochMs) {
-      try {
-        const auto fmt = factory.create(line.substr(0, first));
-        std::cout << format(fmt, std::stod(line.substr(first + 1, second - first - 1)),
-                           std::stod(line.substr(second + 1))) << '\n';
-      } catch (const std::runtime_error&) {
-        std::cout << "\001native error\n";
-      }
+      const auto fmt = factory.create(line.substr(0, first));
+      const auto text = fmt ? format(*fmt, std::stod(line.substr(first + 1, second - first - 1)),
+                                     std::stod(line.substr(second + 1))) : std::nullopt;
+      std::cout << (text ? *text : "\001native error") << '\n';
       continue;
     }
     const auto fmt = factory.create(line.substr(0, first));
-    std::cout << format(fmt, date(line.substr(first + 1, second - first - 1)),
-                       date(line.substr(second + 1))) << '\n';
+    const auto a = date(line.substr(first + 1, second - first - 1));
+    const auto b = date(line.substr(second + 1));
+    const auto text = (fmt && a && b) ? format(*fmt, *a, *b) : std::nullopt;
+    if (!text) return 1;
+    std::cout << *text << '\n';
   }
   if (epochMs) return 0;
   const auto start = date("2026-11-02");
   const auto end = date("2026-11-07");
   const auto fmt = factory.create("en-US");
+  if (!start || !end || !fmt) return 1;
   size_t sink = 0;
   std::cout << "{\"reuse\":";
-  print(measure([&] { return format(fmt, start, end); }, 50000, sink));
+  print(measure([&] { return *format(*fmt, *start, *end); }, 50000, sink));
   std::cout << ",\"construct\":";
-  print(measure([&] { return format(factory.create("en-US"), start, end); }, 3000, sink));
+  print(measure([&] { return *format(*factory.create("en-US"), *start, *end); }, 3000, sink));
   std::cout << ",\"sink\":" << sink << "}\n";
   return 0;
-} catch (const std::exception& e) {
-  std::cerr << e.what() << '\n';
-  return 1;
 }
 #endif
