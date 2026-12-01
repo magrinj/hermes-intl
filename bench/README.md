@@ -344,6 +344,10 @@ Prepare one artifact per target ABI using ICU4C 78.3 source, matching host
 `icupkg` and `genccode`, and matching Android PIC static ICU libraries. The
 backend keeps all regional variants of each selected language, English for
 fallback, ICU bundle dependencies, and global data (including time zones).
+It removes data for unrelated ICU features (such as collation, segmentation,
+transliteration, unit formatting, and legacy encodings) and lets the linker
+discard unused code. Currency data and territory names stay: ICU date
+formatters use them for initialization and time-zone labels, respectively.
 
 ```json
 { "dateTimeFormat": { "locales": ["en-US", "fr-CA", "ja"] } }
@@ -355,9 +359,10 @@ bash scripts/build-datetime-android.sh hermes-intl.config.json x86_64 \
   /path/to/icu/source /path/to/icu/android/x86_64/lib /path/to/icu-artifacts
 ```
 
-Pass `--full` instead of the manifest for a full-data comparison. Build the
-artifact before Gradle runs; make it available on the build host (including
-EAS workers). Changing the manifest requires rebuilding the artifact and APK.
+Pass `--full` instead of the manifest to retain **all locales**; it still trims
+unrelated ICU features. Build the artifact before Gradle runs and make it
+available on the build host (including EAS workers). Changing the manifest
+requires rebuilding the artifact and APK.
 
 **Bare React Native:** Set `hermesIntl.datetimeArtifacts` in
 `android/gradle.properties` to the artifact directory, relative to `android/`,
@@ -393,18 +398,22 @@ The example app logs `HERMES_INTL_DATE_RANGE` records from the TurboModule
 when built with `-PhermesIntl.datetimeArtifacts=/path/to/icu-artifacts`. These
 smoke records are separate from the strict V8 parity runner.
 
-On an Android 16 (API 36) x86_64 emulator, a 15-language-family manifest
-preserved exact V8 output for all 1,260 range-string cases across 252 locale
-inputs when calling the shared library directly. The filtered release APK
-also passed five smoke cases through Hermes and the TurboModule.
+On a local Android 16 (API 36) arm64 emulator, the current shared library
+matched pinned V8 byte for byte in all 2,570 UTC range cases across 514
+recommended locale inputs with `--full`. A 15-language-family manifest
+matched all 1,260 cases across its 252 tested locale inputs. On macOS, the
+all-locale feature-trimmed data also matched untrimmed ICU4C in 7,710
+additional range cases with more skeletons and time zones; that comparison
+uses ICU4C, not V8, as the oracle.
 
-| x86_64 example release build | New native library (bytes) | Signed APK (bytes) |
-| --- | ---: | ---: |
-| Date-range experiment disabled | 0 | 35,059,245 |
-| Filtered ICU4C data | 21,076,920 | 56,145,536 |
-| Full ICU4C data | 36,782,056 | 71,857,792 |
+| Build | arm64 native library (bytes) | x86_64 native library (bytes) | x86_64 signed example APK (bytes) |
+| --- | ---: | ---: | ---: |
+| Date-range experiment disabled | 0 | 0 | 35,059,245 |
+| Feature trim, 15 language families | 6,593,552 | 6,606,288 | 41,678,464 |
+| Feature trim, all locales (`--full`) | 18,500,144 | 18,512,880 | 53,573,248 |
 
-These are measurements of the example app, not production arm64 or Play
-Store delivery sizes. Filtering removes locale bundles, not unused ICU
-features or global data. Expo SDK 57 prebuild was verified separately; the
-on-device test used the bare React Native APK.
+With the same 15 families on Android arm64, alternating native probe runs
+measured 37.19 → 36.55 µs/op for warm construct + format and 0.82 → 0.84
+µs/op for formatter reuse after trimming (medians for repeated `en-US`,
+excluding the JS/JSI bridge). These sizes are not store-download estimates.
+Expo SDK 57 prebuild was verified separately from the bare React Native build.

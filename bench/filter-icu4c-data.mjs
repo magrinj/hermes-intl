@@ -1,5 +1,5 @@
 // Filter an ICU4C data package for the experimental date-range backend.
-// Keeps whole language families and non-locale resources; does not trim time zones.
+// Trim unrelated ICU features, optionally keeping only selected language families.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,15 +7,18 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 const [manifest, inputFile, outputFile, ...extra] = process.argv.slice(2);
 assert(manifest && inputFile && outputFile && !extra.length,
-  'Usage: node bench/filter-icu4c-data.mjs CONFIG FULL.dat FILTERED.dat');
+  'Usage: node bench/filter-icu4c-data.mjs CONFIG|--full FULL.dat FILTERED.dat');
 const input = resolve(inputFile);
 const output = resolve(outputFile);
 assert(input !== output && basename(input) === basename(output),
   'Use a different output directory and preserve the ICU package filename');
-const { locales } = JSON.parse(readFileSync(manifest, 'utf8')).dateTimeFormat ?? {};
-assert(Array.isArray(locales) && locales.length > 0 && locales.every(tag => typeof tag === 'string'),
-  'dateTimeFormat.locales must be a nonempty array of BCP 47 tags');
-const languages = new Set(Intl.getCanonicalLocales(['en-US', ...locales]).map(tag => new Intl.Locale(tag).language));
+let languages;
+if (manifest !== '--full') {
+  const { locales } = JSON.parse(readFileSync(manifest, 'utf8')).dateTimeFormat ?? {};
+  assert(Array.isArray(locales) && locales.length > 0 && locales.every(tag => typeof tag === 'string'),
+    'dateTimeFormat.locales must be a nonempty array of BCP 47 tags');
+  languages = new Set(Intl.getCanonicalLocales(['en-US', ...locales]).map(tag => new Intl.Locale(tag).language));
+}
 const tool = process.env.ICUPKG || 'icupkg';
 function icupkg(...args) {
   const result = spawnSync(tool, args, { encoding: 'utf8' });
@@ -25,9 +28,14 @@ function icupkg(...args) {
 const inventory = icupkg('-l', input);
 assert.equal(inventory.status, 0, inventory.stderr);
 const items = new Set(inventory.stdout.trimEnd().split('\n'));
-const localeTrees = new Set(['brkitr', 'coll', 'curr', 'lang', 'rbnf', 'region', 'unit', 'zone']);
+const unrelatedTrees = new Set(['brkitr', 'coll', 'translit', 'unit']);
+const localeTrees = new Set(['curr', 'lang', 'rbnf', 'region', 'zone']);
+const unrelatedResources = new Set(['unames.icu', 'cnvalias.icu', 'units.res']);
 const remove = new Set([...items].filter(item => {
   const parts = item.split('/');
+  // Date formatters also need currency symbols and territory names (for time-zone names).
+  if (unrelatedTrees.has(parts[0]) || /\.(cnv|spp|cfu)$/.test(item) || unrelatedResources.has(item)) return true;
+  if (!languages) return false;
   if (parts.length > 2 || (parts.length === 2 && !localeTrees.has(parts[0]))) return false;
   const match = /^([a-z]{2,3})(?:_[A-Za-z0-9]+)*\.res$/.exec(parts.at(-1));
   return match && !languages.has(match[1]);
