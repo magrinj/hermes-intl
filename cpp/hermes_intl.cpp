@@ -11,6 +11,14 @@
 #include <cstdlib>
 extern "C" char *hi_datetime_range_utc(const char *, double, double) noexcept;
 extern "C" char *hi_datetime_range_format(const char *, const char *, const char *, int, int, const char *, double, double, int) noexcept;
+struct HiDateTimeFormat;
+extern "C" HiDateTimeFormat *hi_dtf_new(const char *, const char *, const char *, int, int, const char *, int, char **) noexcept;
+extern "C" void hi_dtf_free(HiDateTimeFormat *) noexcept;
+extern "C" char *hi_dtf_format(HiDateTimeFormat *, double, double, int) noexcept;
+extern "C" char *hi_dtf_canonical_timezone(const char *) noexcept;
+extern "C" char *hi_dtf_default_timezone() noexcept;
+extern "C" int hi_dtf_is_valid_calendar(const char *, const char *) noexcept;
+extern "C" int hi_dtf_is_valid_numbering_system(const char *) noexcept;
 #endif
 
 using namespace facebook::jsi;
@@ -34,6 +42,14 @@ using NumberFormatState = Owned<HiNumberFormat, hi_nf_free>;
 using SegmenterState = Owned<HiSegmenter, hi_seg_free>;
 using DisplayNamesState = Owned<HiDisplayNames, hi_dn_free>;
 using DurationFormatState = Owned<HiDurationFormat, hi_df_free>;
+#ifdef HERMES_INTL_DATETIME_EXPERIMENT
+struct DateTimeFormatState : NativeState {
+  DateTimeFormatState(HiDateTimeFormat *p, std::string m) : ptr(p), meta(std::move(m)) {}
+  ~DateTimeFormatState() override { hi_dtf_free(ptr); }
+  HiDateTimeFormat *ptr;
+  std::string meta;
+};
+#endif
 
 template <class S>
 Value handleFor(Runtime &rt, decltype(S::ptr) p, const char *what) {
@@ -202,6 +218,72 @@ Object createNative(Runtime &rt, const std::string &hostLocale) {
         }
         return out;
       });
+  def(rt, native, "dtfNew", 7, [](Runtime &rt, const Value &, const Value *a, size_t) -> Value {
+    const auto locale = a[0].getString(rt).utf8(rt);
+    const auto tz = a[1].getString(rt).utf8(rt);
+    const auto sk = a[2].getString(rt).utf8(rt);
+    const int dStyle = static_cast<int>(a[3].getNumber());
+    const int tStyle = static_cast<int>(a[4].getNumber());
+    const auto hc = a[5].getString(rt).utf8(rt);
+    const int hour12 = static_cast<int>(a[6].getNumber());
+    char *metaRaw = nullptr;
+    HiDateTimeFormat *p = hi_dtf_new(locale.c_str(), tz.c_str(), sk.c_str(), dStyle, tStyle, hc.c_str(), hour12, &metaRaw);
+    std::unique_ptr<char, decltype(&std::free)> meta(metaRaw, std::free);
+    if (!p) return Value::undefined();
+    Object handle(rt);
+    handle.setNativeState(rt, std::make_shared<DateTimeFormatState>(p, meta ? meta.get() : ""));
+    return Value(rt, handle);
+  });
+  def(rt, native, "dtfFormat", 4, [](Runtime &rt, const Value &, const Value *a, size_t) -> Value {
+    const int mode = static_cast<int>(a[3].getNumber());
+    const std::unique_ptr<char, decltype(&std::free)> result(
+        hi_dtf_format(unwrap<DateTimeFormatState>(rt, a[0]), a[1].getNumber(), a[2].getNumber(), mode), std::free);
+    if (!result) return Value::undefined();
+    if (mode == 0 || mode == 2) return String::createFromUtf8(rt, result.get());
+    const char *p = result.get();
+    std::vector<int> types, sources;
+    std::vector<std::string> values;
+    while (*p) {
+      char *next = nullptr;
+      int typeId = static_cast<int>(std::strtol(p, &next, 10));
+      int sourceId = static_cast<int>(std::strtol(next, &next, 10));
+      size_t len = static_cast<size_t>(std::strtoul(next, &next, 10));
+      if (*next != ':') return Value::undefined();
+      ++next;
+      types.push_back(typeId);
+      sources.push_back(sourceId);
+      values.emplace_back(next, len);
+      p = next + len;
+    }
+    Array out(rt, values.size() * 3);
+    for (size_t i = 0; i < values.size(); ++i) {
+      out.setValueAtIndex(rt, i * 3, Value(types[i]));
+      out.setValueAtIndex(rt, i * 3 + 1, Value(sources[i]));
+      out.setValueAtIndex(rt, i * 3 + 2, String::createFromUtf8(rt, values[i]));
+    }
+    return out;
+  });
+  def(rt, native, "dtfCanonicalTimeZone", 1, [](Runtime &rt, const Value &, const Value *a, size_t) -> Value {
+    const auto tz = a[0].getString(rt).utf8(rt);
+    const std::unique_ptr<char, decltype(&std::free)> res(hi_dtf_canonical_timezone(tz.c_str()), std::free);
+    if (!res) return Value::undefined();
+    return String::createFromUtf8(rt, res.get());
+  });
+  def(rt, native, "dtfDefaultTimeZone", 0, [](Runtime &rt, const Value &, const Value *, size_t) -> Value {
+    const std::unique_ptr<char, decltype(&std::free)> res(hi_dtf_default_timezone(), std::free);
+    return String::createFromUtf8(rt, res ? res.get() : "UTC");
+  });
+  def(rt, native, "dtfMeta", 1, [](Runtime &rt, const Value &, const Value *a, size_t) -> Value {
+    return String::createFromUtf8(rt, a[0].getObject(rt).getNativeState<DateTimeFormatState>(rt)->meta);
+  });
+  def(rt, native, "dtfIsValidCalendar", 2, [](Runtime &rt, const Value &, const Value *a, size_t) -> Value {
+    auto loc = a[0].getString(rt).utf8(rt), ca = a[1].getString(rt).utf8(rt);
+    return Value(hi_dtf_is_valid_calendar(loc.c_str(), ca.c_str()) != 0);
+  });
+  def(rt, native, "dtfIsValidNu", 1, [](Runtime &rt, const Value &, const Value *a, size_t) -> Value {
+    auto nu = a[0].getString(rt).utf8(rt);
+    return Value(hi_dtf_is_valid_numbering_system(nu.c_str()) != 0);
+  });
 #endif
 
   // Intl.Locale

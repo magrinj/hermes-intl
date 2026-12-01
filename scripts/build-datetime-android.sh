@@ -22,7 +22,7 @@ trap 'rm -rf "$scratch"' EXIT
 node "$root/bench/filter-icu4c-data.mjs" "$config" "$data" "$scratch/icudt78l.dat"
 "${GENCCODE:-genccode}" -a gcc -e icudt78 -f icu_data -d "$scratch" "$scratch/icudt78l.dat"
 # Do not interpose ICU data or functions used by other native modules.
-printf '{ global: hi_datetime_range_utc; hi_datetime_range_format; local: *; };\n' > "$scratch/exports.map"
+printf '{ global: hi_datetime_range_utc; hi_datetime_range_format; hi_dtf_new; hi_dtf_free; hi_dtf_format; hi_dtf_canonical_timezone; hi_dtf_default_timezone; hi_dtf_is_valid_calendar; hi_dtf_is_valid_numbering_system; local: *; };\n' > "$scratch/exports.map"
 soname=libhermes_intl_datetime.so
 extra_flags=()
 if [[ -n "${ICU_LTO:-}" ]]; then extra_flags+=("$ICU_LTO"); fi
