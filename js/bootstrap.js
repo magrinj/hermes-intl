@@ -63,6 +63,7 @@ module.exports = function (native, global) {
   var localeDirection = native.localeDirection;
   var localeWeekInfo = native.localeWeekInfo;
   var regionTimeZones = native.regionTimeZones;
+  var dtfFormatRange = native.dtfFormatRange;
 
   var CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'];
   var ROUNDING_MODES = ['ceil', 'floor', 'expand', 'trunc', 'halfCeil', 'halfFloor', 'halfExpand', 'halfTrunc', 'halfEven'];
@@ -75,6 +76,9 @@ module.exports = function (native, global) {
     'approximatelySign'];
   // formatRangeToParts sources, in bits 5 and 6 of a part's kind.
   var PART_SOURCES = [undefined, 'startRange', 'endRange', 'shared'];
+  var DTF_PART_TYPES = ['literal', 'era', 'year', 'yearName', 'relatedYear', 'month', 'day', 'weekday',
+    'dayPeriod', 'hour', 'minute', 'second', 'fractionalSecond', 'timeZoneName'];
+  var DTF_STYLES = ['full', 'long', 'medium', 'short'];
   // A part's unit for DurationFormat, in bits 7 and up of its kind.
   var PART_UNITS = ['year', 'month', 'week', 'day', 'hour', 'minute', 'second', 'millisecond', 'microsecond', 'nanosecond'];
 
@@ -1603,6 +1607,159 @@ module.exports = function (native, global) {
     }
   }
   installConstructor('Locale', Locale, localeMethods, {});
+
+  if (typeof dtfFormatRange === 'function' && typeof Intl.DateTimeFormat === 'function') {
+    var dtfExtra = new WeakMap();
+    var getDtfExtra = WeakMap.prototype.get.bind(dtfExtra);
+    var setDtfExtra = WeakMap.prototype.set.bind(dtfExtra);
+    var dtfProto = Intl.DateTimeFormat.prototype;
+    var dtfResolvedOptions = dtfProto.resolvedOptions;
+    var OrigDtf = patchable(Intl, 'DateTimeFormat');
+    if (OrigDtf !== undefined) {
+      var dtfCtorDesc = getOwnPropertyDescriptor(dtfProto, 'constructor');
+      if (dtfCtorDesc !== undefined && dtfCtorDesc.configurable) {
+        var readFsd = function (options) {
+          if (!isObject(options)) return undefined;
+          var raw = options.fractionalSecondDigits;
+          if (raw === undefined) return undefined;
+          var n = +raw;
+          if (!isFinite_(n) || n < 1 || n > 3) throw new RangeError('fractionalSecondDigits out of range');
+          return floor(n);
+        };
+        var WrappedDtf = function (locales, options) {
+          var fsd = readFsd(options);
+          var obj;
+          if (new.target === undefined) {
+            obj = call(OrigDtf, this, locales, options);
+          } else {
+            var proto = new.target.prototype;
+            obj = new OrigDtf(locales, options);
+            if (isObject(proto) && getPrototypeOf(obj) !== proto) setPrototypeOf(obj, proto);
+          }
+          if (fsd !== undefined && isObject(obj)) setDtfExtra(obj, fsd);
+          return obj;
+        };
+        var dtfStatics = getOwnPropertyNames(OrigDtf);
+        for (var di = 0; di < dtfStatics.length; di++) {
+          if (dtfStatics[di] !== 'prototype') defineProperty(WrappedDtf, dtfStatics[di], getOwnPropertyDescriptor(OrigDtf, dtfStatics[di]));
+        }
+        defineProperty(WrappedDtf, 'prototype', { value: dtfProto, writable: false });
+        hidden(Intl, 'DateTimeFormat', WrappedDtf, true);
+        dtfCtorDesc.value = WrappedDtf;
+        defineProperty(dtfProto, 'constructor', dtfCtorDesc);
+      }
+    }
+    var dtfSkeleton = function (opts, fsd) {
+      var sk = '';
+      var w = opts.weekday;
+      if (w === 'narrow') sk += 'EEEEE'; else if (w === 'long') sk += 'EEEE'; else if (w === 'short') sk += 'EEE';
+      var er = opts.era;
+      if (er === 'narrow') sk += 'GGGGG'; else if (er === 'long') sk += 'GGGG'; else if (er === 'short') sk += 'GGG';
+      var yr = opts.year;
+      if (yr === '2-digit') sk += 'yy'; else if (yr === 'numeric') sk += 'y';
+      var mo = opts.month;
+      if (mo === 'narrow') sk += 'MMMMM'; else if (mo === 'long') sk += 'MMMM'; else if (mo === 'short') sk += 'MMM';
+      else if (mo === '2-digit') sk += 'MM'; else if (mo === 'numeric') sk += 'M';
+      var da = opts.day;
+      if (da === '2-digit') sk += 'dd'; else if (da === 'numeric') sk += 'd';
+      var dp = opts.dayPeriod;
+      if (dp === 'narrow') sk += 'BBBBB'; else if (dp === 'long') sk += 'BBBB'; else if (dp === 'short') sk += 'B';
+      var hr = opts.hour;
+      if (hr !== undefined) {
+        var hc = opts.hourCycle;
+        var hcChar = hc === 'h11' ? 'K' : hc === 'h12' ? 'h' : hc === 'h23' ? 'H' : hc === 'h24' ? 'k' : (opts.hour12 === true ? 'h' : opts.hour12 === false ? 'H' : 'j');
+        sk += hr === '2-digit' ? hcChar + hcChar : hcChar;
+      }
+      var mi = opts.minute;
+      if (mi === '2-digit') sk += 'mm'; else if (mi === 'numeric') sk += 'm';
+      var se = opts.second;
+      if (se === '2-digit') sk += 'ss'; else if (se === 'numeric') sk += 's';
+      var frac = fsd !== undefined ? fsd : opts.fractionalSecondDigits;
+      if (frac === 1) sk += 'S'; else if (frac === 2) sk += 'SS'; else if (frac === 3) sk += 'SSS';
+      var tz = opts.timeZoneName;
+      if (tz === 'long') sk += 'zzzz'; else if (tz === 'short') sk += 'z'; else if (tz === 'longOffset') sk += 'OOOO';
+      else if (tz === 'shortOffset') sk += 'O'; else if (tz === 'longGeneric') sk += 'vvvv'; else if (tz === 'shortGeneric') sk += 'v';
+      return sk;
+    };
+    var dtfLocale = function (opts) {
+      var tag = opts.locale || defaultLocale;
+      var hasU = stringIndexOf(tag, '-u-') !== -1;
+      if (opts.calendar && stringIndexOf(tag, '-ca-') === -1) {
+        tag += (hasU ? '' : '-u') + '-ca-' + opts.calendar;
+        hasU = true;
+      }
+      if (opts.numberingSystem && stringIndexOf(tag, '-nu-') === -1) {
+        tag += (hasU ? '' : '-u') + '-nu-' + opts.numberingSystem;
+      }
+      return tag;
+    };
+    var dtfBoundFormat = new WeakMap();
+    var getDtfBound = WeakMap.prototype.get.bind(dtfBoundFormat);
+    var setDtfBound = WeakMap.prototype.set.bind(dtfBoundFormat);
+    var dateNow = Date.now;
+    var dtfInvoke = function (self, opts, x, y, mode) {
+      var dStyle = opts.dateStyle !== undefined ? indexOf(DTF_STYLES, opts.dateStyle) : -1;
+      var tStyle = opts.timeStyle !== undefined ? indexOf(DTF_STYLES, opts.timeStyle) : -1;
+      var fsd = getDtfExtra(self);
+      var sk = dStyle === -1 && tStyle === -1 ? dtfSkeleton(opts, fsd) : '';
+      var hc = opts.hourCycle || (opts.hour12 === true ? 'h12' : opts.hour12 === false ? 'h23' : '');
+      var out = dtfFormatRange(dtfLocale(opts), opts.timeZone || 'UTC', sk, dStyle, tStyle, hc, x, y, mode);
+      if (out === undefined) throw new TypeError('Internal error. Icu error.');
+      if (mode === 0 || mode === 2) return out;
+      var result = [];
+      for (var i = 0; i < out.length; i += 3) {
+        var src = PART_SOURCES[out[i + 1]];
+        append(result, src !== undefined ? { type: DTF_PART_TYPES[out[i]], value: out[i + 2], source: src }
+          : { type: DTF_PART_TYPES[out[i]], value: out[i + 2] });
+      }
+      return result;
+    };
+    var dtfTimeClip = function (v) {
+      var n = +v;
+      if (!isFinite_(n)) throw new RangeError('Invalid time value');
+      n = trunc(n);
+      if (n < -8.64e15 || n > 8.64e15) throw new RangeError('Invalid time value');
+      return n === 0 ? 0 : n;
+    };
+    var dtfSingle = function (self, date, mode) {
+      if (!isObject(self)) throw new TypeError('Intl.DateTimeFormat method called on incompatible receiver');
+      var opts = call(dtfResolvedOptions, self);
+      var x = date === undefined ? dateNow() : dtfTimeClip(date);
+      return dtfInvoke(self, opts, x, x, mode);
+    };
+    var dtfRange = function (self, startDate, endDate, mode) {
+      if (!isObject(self)) throw new TypeError('Intl.DateTimeFormat method called on incompatible receiver');
+      var opts = call(dtfResolvedOptions, self);
+      if (startDate === undefined || endDate === undefined) throw new TypeError('startDate and endDate are required');
+      var x = dtfTimeClip(startDate);
+      var y = dtfTimeClip(endDate);
+      return dtfInvoke(self, opts, x, y, mode);
+    };
+    var dtfFormatGetter = {
+      get format() {
+        if (!isObject(this)) throw new TypeError('Intl.DateTimeFormat method called on incompatible receiver');
+        call(dtfResolvedOptions, this);
+        var bound = getDtfBound(this);
+        if (bound === undefined) {
+          var self = this;
+          bound = { ''(date) { return dtfSingle(self, date, 2); } }[''];
+          setDtfBound(this, bound);
+        }
+        return bound;
+      },
+    };
+    var dtfFormatDesc = getOwnPropertyDescriptor(dtfFormatGetter, 'format');
+    dtfFormatDesc.enumerable = false;
+    defineProperty(dtfProto, 'format', dtfFormatDesc);
+    var dtfMethods = {
+      formatToParts(date) { return dtfSingle(this, date, 3); },
+      formatRange(startDate, endDate) { return dtfRange(this, startDate, endDate, 0); },
+      formatRangeToParts(startDate, endDate) { return dtfRange(this, startDate, endDate, 1); },
+    };
+    hidden(dtfProto, 'formatToParts', dtfMethods.formatToParts, true);
+    hidden(dtfProto, 'formatRange', dtfMethods.formatRange, true);
+    hidden(dtfProto, 'formatRangeToParts', dtfMethods.formatRangeToParts, true);
+  }
 
   // Values Hermes's own constructors take are probed on first use: they differ between platforms.
   function probe(Ctor, candidates, accepts) {

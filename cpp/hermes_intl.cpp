@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 extern "C" char *hi_datetime_range_utc(const char *, double, double) noexcept;
+extern "C" char *hi_datetime_range_format(const char *, const char *, const char *, int, int, const char *, double, double, int) noexcept;
 #endif
 
 using namespace facebook::jsi;
@@ -160,6 +161,46 @@ Object createNative(Runtime &rt, const std::string &hostLocale) {
             hi_datetime_range_utc(locale.c_str(), start, end), std::free);
         if (!result) throw JSError(rt, "Experimental date range formatting failed");
         return String::createFromUtf8(rt, result.get());
+      });
+  def(rt, native, "dtfFormatRange", 9,
+      [](Runtime &rt, const Value &, const Value *a, size_t) -> Value {
+        const auto locale = a[0].getString(rt).utf8(rt);
+        const auto timeZone = a[1].getString(rt).utf8(rt);
+        const auto skeleton = a[2].getString(rt).utf8(rt);
+        const int dateStyle = static_cast<int>(a[3].getNumber());
+        const int timeStyle = static_cast<int>(a[4].getNumber());
+        const auto hourCycle = a[5].getString(rt).utf8(rt);
+        const double start = a[6].getNumber(), end = a[7].getNumber();
+        const int mode = static_cast<int>(a[8].getNumber());
+        const std::unique_ptr<char, decltype(&std::free)> result(
+            hi_datetime_range_format(locale.c_str(), timeZone.c_str(), skeleton.c_str(), dateStyle, timeStyle,
+                                     hourCycle.c_str(), start, end, mode),
+            std::free);
+        if (!result) return Value::undefined();
+        if (mode == 0 || mode == 2) return String::createFromUtf8(rt, result.get());
+        // Decode "<typeId> <sourceId> <byteLen>:<utf8>" records into a flat array [typeId, sourceId, value, ...].
+        const char *p = result.get();
+        std::vector<int> types, sources;
+        std::vector<std::string> values;
+        while (*p) {
+          char *next = nullptr;
+          int typeId = static_cast<int>(std::strtol(p, &next, 10));
+          int sourceId = static_cast<int>(std::strtol(next, &next, 10));
+          size_t len = static_cast<size_t>(std::strtoul(next, &next, 10));
+          if (*next != ':') return Value::undefined();
+          ++next;
+          types.push_back(typeId);
+          sources.push_back(sourceId);
+          values.emplace_back(next, len);
+          p = next + len;
+        }
+        Array out(rt, values.size() * 3);
+        for (size_t i = 0; i < values.size(); ++i) {
+          out.setValueAtIndex(rt, i * 3, Value(types[i]));
+          out.setValueAtIndex(rt, i * 3 + 1, Value(sources[i]));
+          out.setValueAtIndex(rt, i * 3 + 2, String::createFromUtf8(rt, values[i]));
+        }
+        return out;
       });
 #endif
 

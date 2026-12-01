@@ -284,6 +284,21 @@ DATE_RANGE_BACKEND="$PWD/rust/target/datetime-range-icu4c" \
   node bench/datetime-range.mjs --strict
 ```
 
+For the expanded ICU4C parity check, reuse the compiled probe:
+
+```sh
+icupkg -l /path/to/icudt78l.dat > /tmp/icu-resources.txt
+DATE_RANGE_BACKEND="$PWD/rust/target/datetime-range-icu4c" \
+  node bench/datetime-range-parity.mjs --icu-resources /tmp/icu-resources.txt
+```
+
+The expanded matrix covers the recommended locales, ICU's locale resource
+inventory, ISO 8601 calendar variants, and targeted locale extensions. It
+compares UTC short-date range strings exactly, including historical dates and
+the JavaScript Date limits. An ICU failure from the native backend is compared
+with V8's ICU failure, not the JavaScript exception type. The matrix does not
+test other formatter options or full `Intl.DateTimeFormat` conformance.
+
 The ICU4C candidate asks the pattern generator for explicit `yMMMd` fields and
 uses the single-date formatter when the interval formatter reports no differing
 fields. The candidate follows [V8's calendar-resource check][v8-locales]. Both

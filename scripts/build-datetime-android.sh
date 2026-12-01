@@ -22,7 +22,7 @@ trap 'rm -rf "$scratch"' EXIT
 node "$root/bench/filter-icu4c-data.mjs" "$config" "$data" "$scratch/icudt78l.dat"
 "${GENCCODE:-genccode}" -a gcc -e icudt78 -f icu_data -d "$scratch" "$scratch/icudt78l.dat"
 # Do not interpose ICU data or functions used by other native modules.
-printf '{ global: hi_datetime_range_utc; local: *; };\n' > "$scratch/exports.map"
+printf '{ global: hi_datetime_range_utc; hi_datetime_range_format; local: *; };\n' > "$scratch/exports.map"
 soname=libhermes_intl_datetime.so
 "$ANDROID_NDK_BIN/${triple}24-clang++" -shared -fPIC -fvisibility=hidden -std=c++17 -O3 \
   -ffunction-sections -fdata-sections -Wl,--gc-sections,--icf=safe \
