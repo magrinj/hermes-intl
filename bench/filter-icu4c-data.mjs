@@ -177,6 +177,51 @@ function stripBundleKeys(datPath, tmp) {
     const r2 = icupkg('-r', rmCurrPool, datPath);
     assert.equal(r2.status, 0, r2.stderr);
   }
+  // For locale-filtered builds, repool zone/ and region/ so pool.res only holds kept locales.
+  if (languages) {
+    for (const tree of ['zone', 'region']) {
+      const files = present.filter(it => it.startsWith(`${tree}/`) && it.endsWith('.res') && !it.endsWith('/pool.res') && !it.endsWith('/res_index.res'));
+      if (!files.length || !present.includes(`${tree}/pool.res`)) continue;
+      const tIn = join(tmp, `rp-${tree}-in`);
+      const tTxt = join(tmp, `rp-${tree}-txt`);
+      const tOut = join(tmp, `rp-${tree}-out`, tree);
+      const tPool = join(tmp, `rp-${tree}-pool`);
+      mkdirSync(tIn, { recursive: true });
+      mkdirSync(tTxt, { recursive: true });
+      mkdirSync(tOut, { recursive: true });
+      mkdirSync(tPool, { recursive: true });
+      const tExt = join(tmp, `rp-${tree}-ext.txt`);
+      writeFileSync(tExt, [...files, `${tree}/pool.res`].join('\n') + '\n');
+      assert.equal(icupkg('-x', tExt, '-d', tIn, datPath).status, 0);
+      const treeIn = join(tIn, tree);
+      const tPoolBuf = readFileSync(join(treeIn, 'pool.res'));
+      const tPoolHdr = tPoolBuf.readUInt16LE(0);
+      const tPoolIdxLen = tPoolBuf.readUInt32LE(tPoolHdr + 4) & 0xff;
+      const tPoolKeysStart = tPoolHdr + (1 + tPoolIdxLen) * 4;
+      const tPoolKeysTop = tPoolHdr + tPoolBuf.readUInt32LE(tPoolHdr + 8) * 4;
+      const tTxts = [];
+      for (const f of files) {
+        const loc = basename(f, '.res');
+        const alias = loc !== 'root' ? readTopLevelAlias(join(treeIn, `${loc}.res`), tPoolBuf, tPoolKeysStart, tPoolKeysTop) : null;
+        const outTxt = join(tTxt, `${loc}.txt`);
+        if (alias !== null) {
+          writeFileSync(outTxt, `${loc}{\n    "%%ALIAS"{"${alias}"}\n}\n`);
+        } else {
+          const d = spawnSync(derbTool, ['-A', '-s', treeIn, '-c', loc], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+          assert.equal(d.status, 0, d.stderr);
+          writeFileSync(outTxt, d.stdout.replace(/^(\s*)([A-Za-z0-9_%-]+:[A-Za-z0-9_:%-]+)(\s*\{)/gm, '$1"$2"$3'));
+        }
+        tTxts.push(`${loc}.txt`);
+      }
+      assert.equal(spawnSync(genrbTool, ['-q', '--writePoolBundle', '-d', tOut, ...tTxts], { cwd: tTxt, encoding: 'utf8' }).status, 0);
+      renameSync(join(tOut, 'pool.res'), join(tPool, 'pool.res'));
+      assert.equal(spawnSync(genrbTool, ['-q', '--usePoolBundle', tPool, '-d', tOut, ...tTxts], { cwd: tTxt, encoding: 'utf8' }).status, 0);
+      renameSync(join(tPool, 'pool.res'), join(tOut, 'pool.res'));
+      const tAdd = join(tmp, `rp-${tree}-add.txt`);
+      writeFileSync(tAdd, [...files, `${tree}/pool.res`].join('\n') + '\n');
+      assert.equal(icupkg('-s', join(tmp, `rp-${tree}-out`), '-a', tAdd, datPath).status, 0);
+    }
+  }
 }
 const inventory = icupkg('-l', input);
 assert.equal(inventory.status, 0, inventory.stderr);
