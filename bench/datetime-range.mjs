@@ -1,0 +1,79 @@
+// cargo build --locked --release --manifest-path rust/Cargo.toml --example datetime_range
+// node bench/datetime-range.mjs [--strict] [--json]
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+// Wallet locale inputs: translation locales, plus startup locale-data languages and
+// the BCP 47 regional tag for Latin America. en-US is Wallet's English fallback.
+const locales = [
+  'en-US', 'de', 'es-ES', 'es-LA', 'es-419', 'es-AR', 'fr', 'hi-IN', 'id', 'it',
+  'ja', 'ko', 'nl', 'pl', 'pt-BR', 'pt-PT', 'ru', 'th', 'tr', 'uk-UA', 'vi-VN',
+  'zh-CN', 'zh-TW',
+];
+const dates = [
+  ['same day', '2026-11-02', '2026-11-02'],
+  ['same month', '2026-11-02', '2026-11-07'],
+  ['cross month', '2026-10-31', '2026-11-02'],
+  ['cross year', '2026-12-31', '2027-01-01'],
+  ['leap day', '2024-02-28', '2024-02-29'],
+];
+const options = { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' };
+const fmt = locale => new Intl.DateTimeFormat(locale, options);
+const cases = locales.flatMap(locale => dates.map(([shape, start, end]) => ({
+  locale, shape, start, end, v8: fmt(locale).formatRange(new Date(start), new Date(end)),
+})));
+const binary = fileURLToPath(new URL('../rust/target/release/examples/datetime_range', import.meta.url));
+const run = spawnSync(binary, [], {
+  input: cases.map(({ locale, start, end }) => `${locale}\t${start}\t${end}\n`).join(''),
+  encoding: 'utf8',
+});
+if (run.error) throw run.error;
+assert.equal(run.status, 0, run.stderr);
+const lines = run.stdout.trimEnd().split('\n');
+const rust = JSON.parse(lines.pop());
+assert.equal(lines.length, cases.length);
+const results = cases.map((c, i) => ({ ...c, icu4x: lines[i] }));
+const mismatches = results.filter(c => c.v8 !== c.icu4x);
+const normalized = s => s.replace(/[\u00a0\u2009\u202f]/g, ' ');
+const byLocale = Object.fromEntries(locales.map(locale => [locale,
+  results.filter(c => c.locale === locale && c.v8 === c.icu4x).length,
+]));
+
+let sink = 0;
+function measure(op, count) {
+  for (let i = 0; i < count / 5; i++) sink += op().length;
+  return Array.from({ length: 7 }, () => {
+    const start = performance.now();
+    for (let i = 0; i < count; i++) sink += op().length;
+    return (performance.now() - start) * 1000 / count;
+  });
+}
+const start = new Date('2026-11-02');
+const end = new Date('2026-11-07');
+const reused = fmt('en-US');
+const v8 = {
+  reuse: measure(() => reused.formatRange(start, end), 50_000),
+  construct: measure(() => fmt('en-US').formatRange(start, end), 3_000),
+};
+const median = xs => [...xs].sort((a, b) => a - b)[3];
+const report = {
+  reference: { node: process.versions.node, v8: process.versions.v8, icu: process.versions.icu,
+    cldr: process.versions.cldr, os: process.platform, arch: process.arch },
+  total: cases.length, exact: cases.length - mismatches.length,
+  normalized: results.filter(c => normalized(c.v8) === normalized(c.icu4x)).length,
+  byLocale, mismatches, microsecondsPerOperation: Object.fromEntries(Object.keys(v8).map(mode => [mode, {
+    icu4x: { median: median(rust[mode]), samples: rust[mode] },
+    v8: { median: median(v8[mode]), samples: v8[mode] },
+  }])), sink,
+};
+if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
+else {
+  console.log(`Exact V8 matches: ${report.exact}/${report.total}; space-normalized: ${report.normalized}/${report.total}`);
+  console.table(byLocale);
+  console.table(mismatches.map(({ locale, shape, v8, icu4x }) => ({ locale, shape, v8, icu4x })));
+  console.table(Object.fromEntries(Object.entries(report.microsecondsPerOperation).map(([mode, values]) => [mode, {
+    'Rust ICU4X µs/op': values.icu4x.median, 'Node V8 µs/op': values.v8.median,
+  }])));
+}
+if (process.argv.includes('--strict') && mismatches.length) process.exitCode = 1;

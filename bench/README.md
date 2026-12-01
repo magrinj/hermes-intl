@@ -245,3 +245,27 @@ Node 22 (ICU 77, CLDR 47) on the same corpus:
 ## Not measured yet
 
 A low-end Android phone (a Redmi, for example).
+
+## Experimental DateTimeFormat range parity
+
+`datetime-range.mjs` compares ICU4X's date-only interval formatter against Node's
+V8 `Intl.DateTimeFormat.prototype.formatRange` for a short month, numeric day and
+numeric year in UTC. It covers 23 locale tags and five range shapes (same day,
+same month, cross month, cross year and leap day).
+
+```sh
+cargo build --locked --release --manifest-path rust/Cargo.toml --example datetime_range
+node bench/datetime-range.mjs
+node bench/datetime-range.mjs --json
+node bench/datetime-range.mjs --strict # fails if any output differs from V8
+```
+
+This is an exploratory harness, not an installed API. The ICU4X `YMD::medium()`
+field set does not always choose the same pattern as explicit ECMA-402 options;
+for example, German uses numeric months instead of abbreviated month names.
+Date-range parts, time zones, arbitrary option combinations and the JSI binding
+are not implemented here. The benchmark times native Rust and Node V8 on the
+same host, not an Android or iOS app. Input dates are parsed outside the timed
+loops; the Rust timings do not include JS or JSI overhead. Both timings include
+allocating the output string, with separate reuse and construct-plus-format
+loops. Use a device harness before making app performance claims.
