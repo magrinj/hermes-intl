@@ -6,6 +6,7 @@
 #include <unicode/locid.h>
 #include <unicode/timezone.h>
 #include <unicode/smpdtfmt.h>
+#include <unicode/ures.h>
 
 #include <chrono>
 #include <cstdio>
@@ -25,10 +26,39 @@ void check(UErrorCode status) {
   if (U_FAILURE(status)) throw std::runtime_error(u_errorName(status));
 }
 
+bool hasCalendarData(const char* name) {
+  UErrorCode status = U_ZERO_ERROR;
+  const auto bundle = std::unique_ptr<UResourceBundle, decltype(&ures_close)>(
+      ures_open(nullptr, name, &status), ures_close);
+  if (!bundle || status != U_ZERO_ERROR) return false;
+  const auto calendar = std::unique_ptr<UResourceBundle, decltype(&ures_close)>(
+      ures_getByKey(bundle.get(), "calendar", nullptr, &status), ures_close);
+  return calendar && status == U_ZERO_ERROR;
+}
+
+icu::Locale resolveLocale(const std::string& tag) {
+  UErrorCode status = U_ZERO_ERROR;
+  auto locale = icu::Locale::forLanguageTag(tag, status);
+  check(status);
+  const std::string language = locale.getLanguage();
+  const std::string script = locale.getScript();
+  // A request is not supported merely because ICU can format it via data fallback.
+  // Require a calendar bundle on the locale, its language-script, or its language.
+  if (!language.empty() &&
+      (hasCalendarData(locale.getBaseName()) ||
+       (!script.empty() && hasCalendarData((language + "_" + script).c_str())) ||
+       hasCalendarData(language.c_str()) ||
+       // Like V8, accept Bokmål when ICU stores its calendar data under "no".
+       (language == "nb" && hasCalendarData("no")))) {
+    return locale;
+  }
+  // The protocol uses an explicit, portable fallback rather than the host locale.
+  return icu::Locale::getUS();
+}
+
 Formatter formatter(const std::string& tag) {
   UErrorCode status = U_ZERO_ERROR;
-  const auto locale = icu::Locale::forLanguageTag(tag, status);
-  check(status);
+  const auto locale = resolveLocale(tag);
   // Select the actual pattern before extracting its skeleton, as V8 does.
   const auto generator = std::unique_ptr<icu::DateTimePatternGenerator>(
       icu::DateTimePatternGenerator::createInstance(locale, status));

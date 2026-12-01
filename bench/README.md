@@ -278,17 +278,25 @@ reads the three-column TSV produced by `--input` and writes one result per line
 plus a final JSON timing record. For example, with ICU4C 78.3 installed:
 
 ```sh
-c++ -std=c++17 -O3 $(pkg-config --cflags icu-i18n) bench/datetime-range-icu4c.cpp \
-  $(pkg-config --libs icu-i18n) -o rust/target/datetime-range-icu4c
+c++ -std=c++17 -O3 $(pkg-config --cflags icu-i18n icu-uc) bench/datetime-range-icu4c.cpp \
+  $(pkg-config --libs icu-i18n icu-uc) -o rust/target/datetime-range-icu4c
 DATE_RANGE_BACKEND="$PWD/rust/target/datetime-range-icu4c" \
   node bench/datetime-range.mjs --strict
 ```
 
 The ICU4C candidate asks the pattern generator for explicit `yMMMd` fields and
 uses the single-date formatter when the interval formatter reports no differing
-fields. The initial 23-locale run matched the pinned V8 reference in all 115
-UTC probes with ICU4C. This limited result does not establish parity across the
-full recommended set or full ECMA-402 compatibility.
+fields. The candidate follows [V8's calendar-resource check][v8-locales]. Both
+sides explicitly fall back to `en-US` for unsupported requests, including
+`bal-Latn`, `ht`, and `und` in the pinned reference. Matching fallback does
+not mean those three requests have dedicated calendar data.
+
+[v8-locales]: https://github.com/nodejs/node/blob/v24.21.0/deps/v8/src/objects/intl-objects.cc
+
+The strict ICU4C run matched all 2,570 cases (514 locales × five UTC date
+ranges) on both macOS arm64 and an Android 16 (API 36) x86_64 emulator. The
+oracle was Node 24.21.0 (V8 13.6, ICU 78.3, CLDR 48.0). This verifies one
+`formatRange` option set, not full ECMA-402 compatibility.
 The prototype recreates the pattern generator on every construction; the V8
 constructor can reuse cached locale data. Do not use the two construction
 numbers as an estimate of the eventual app implementation.
@@ -298,23 +306,21 @@ wrapper as `DATE_RANGE_BACKEND` that runs `adb -s <serial> shell -T <binary>`.
 Comparisons still use local Node as the oracle, but the backend's timings come
 from its process on the emulator, excluding ADB transport and the JS/JSI bridge.
 
-Initial 23-locale run on an Android 16 (API 36) x86_64 emulator, with seven samples
-per workload (50,000 reused calls or 3,000 construct-plus-format calls per
-sample):
+Medians for `en-US`, from seven samples per workload (50,000 reused calls or
+3,000 construct-plus-format calls per sample):
 
-| Standalone backend | Exact V8 matches | Reuse (µs/op) | Construct + format (µs/op) |
-| --- | ---: | ---: | ---: |
-| ICU4X 2.3 | 93/115 | 1.19 | 11.74 |
-| ICU4C 78.3 | 115/115 | 1.73 | 269.06 |
+| Runtime | Reuse (µs/op) | Construct + format (µs/op) |
+| --- | ---: | ---: |
+| Node V8, macOS arm64 | 12.93 | 78.98 |
+| ICU4C 78.3, macOS arm64 | 0.92 | 135.28 |
+| ICU4C 78.3, Android x86_64 | 1.75 | 260.65 |
 
-The unfiltered, statically linked and stripped ICU4C probe is 37,192,880 bytes
+The unfiltered, statically linked and stripped ICU4C probe is 37,194,432 bytes
 on x86_64. That is the standalone executable size, not an estimate of the
 incremental size of a locale-filtered native module. ICU data and construction
 cost need investigation before this is a viable shipped backend.
 
-With the full recommended locale set on the host, ICU4C 78.3 matches V8
-in 2,555/2,570 cases and ICU4X 2.3 in 2,110/2,570. The ICU4C differences
-are concentrated in `bal-Latn`, `ht`, and `und`; these are still reported as
-mismatches in strict mode. Locale selection in this harness does not add or
-prune native locale data. For shipping custom locale data, see the project's
+The earlier ICU4X medium-field baseline matched 2,110/2,570 cases on macOS.
+Locale selection in this harness does not add or prune native locale data.
+For shipping custom locale data, see the project's
 [custom locale set instructions](../.github/CONTRIBUTING.md#custom-locale-set).

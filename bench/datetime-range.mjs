@@ -22,7 +22,8 @@ const dates = [
   ['leap day', '2024-02-28', '2024-02-29'],
 ];
 const options = { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' };
-const fmt = locale => new Intl.DateTimeFormat(locale, options);
+// Use the same explicit fallback on every host, including for unsupported tags.
+const fmt = locale => new Intl.DateTimeFormat([locale, 'en-US'], options);
 const cases = locales.flatMap(locale => dates.map(([shape, start, end]) => ({
   locale, shape, start, end, v8: fmt(locale).formatRange(new Date(start), new Date(end)),
 })));
