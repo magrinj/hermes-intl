@@ -30,6 +30,7 @@
     "bench/datetime-range-icu4c.cpp",
     "bench/filter-icu4c-data.mjs",
     "scripts/build-datetime-android.sh",
+    "scripts/build-datetime-ios.sh",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "CHANGELOG.md"
