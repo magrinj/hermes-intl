@@ -13,8 +13,8 @@ with JavaScript polyfills (FormatJS) that carry their locale data as JS: bigger 
 calls, and output that differs between iOS and Android because the polyfills lean on Hermes's own
 `NumberFormat`.
 
-hermes-intl implements those seven constructors natively. It has no API of its own: you import it
-once and the standard globals appear.
+hermes-intl implements those seven constructors natively and replaces incomplete `NumberFormat`
+implementations. Import it once to install the standard globals.
 
 ## Overview
 
@@ -23,7 +23,8 @@ app code, i18next, react-intl, Luxon
         |   new Intl.PluralRules('pl').select(3)
         v
 globalThis.Intl
-  NumberFormat, DateTimeFormat, Collator      Hermes, untouched
+  DateTimeFormat, Collator                   Hermes
+  NumberFormat                               replaced if incomplete
   PluralRules, RelativeTimeFormat,
   ListFormat, Segmenter, DisplayNames,
   DurationFormat, Locale                      added by hermes-intl
@@ -131,21 +132,21 @@ Libraries do not know about hermes-intl. They call or feature-detect the standar
 
 The [example app](example/) exercises i18next; the others use the same constructors.
 
-## Intl.NumberFormat on iOS
+## Intl.NumberFormat on iOS and Android
 
-Hermes's `NumberFormat` on Apple platforms wraps `NSNumberFormatter`: no `formatToParts`, and
-compact notation, `signDisplay`, `roundingMode` and `-u-nu-` are ignored. Where `formatToParts`
-is missing, the shell installs its own `NumberFormat` (and `Number`/`BigInt` `toLocaleString`) on
-[rust/src/number.rs](rust/src/number.rs): the rounding of `PluralRules`, ICU4X's decimal, compact,
-percent and currency data, and CLDR unit patterns from `scripts/number-data.mjs`. It is compiled
-for Apple targets only, so Android binaries keep their size and Hermes's own, ICU-based
-`NumberFormat`.
+Hermes's Apple implementation wraps `NSNumberFormatter` and lacks `formatToParts`. Its Android
+implementation uses Android ICU, has `formatToParts`, but lacks the range methods and passes
+values to the formatter as doubles. If any of those methods are missing and the native core
+exposes NumberFormat, the shell installs its own `NumberFormat` and `Number`/`BigInt`
+`toLocaleString`. Both platforms share [rust/src/number.rs](rust/src/number.rs): the rounding of
+`PluralRules`, ICU4X's decimal, compact, percent and currency data, and CLDR unit patterns from
+`scripts/number-data.mjs`. Android binaries now include that data as well.
 
 ## What it does not touch
 
-`Intl.DateTimeFormat` and `Intl.Collator` stay Hermes's own, and so do `localeCompare`, `Date`
-and, on Android, `Intl.NumberFormat` and `toLocaleString`. Hermes reads a lone `Intl.Locale` object as an empty
-list, so the shell wraps them to pass it as its tag, and gives instances of a subclass the
+`Intl.DateTimeFormat` and `Intl.Collator` stay Hermes's own, and so do `localeCompare` and `Date`
+formatting. Hermes reads a lone `Intl.Locale` object as an empty list,
+so the shell wraps them to pass it as its tag, and gives instances of a subclass the
 subclass's prototype. Lists go through untouched (Hermes reads a Locale in one through its
 `toString`); names and everything else stay Hermes's. There is no network access, no storage and
 no UI.

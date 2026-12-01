@@ -14,7 +14,7 @@
 
 Native `Intl.PluralRules`, `Intl.RelativeTimeFormat`, `Intl.ListFormat`, `Intl.Segmenter`, `Intl.DisplayNames`, `Intl.DurationFormat` and `Intl.Locale` for
 React Native's [Hermes](https://github.com/facebook/hermes) engine, backed by
-[ICU4X](https://github.com/unicode-org/icu4x), and on iOS a full `Intl.NumberFormat` in place of
+[ICU4X](https://github.com/unicode-org/icu4x), and on iOS and Android a full `Intl.NumberFormat` in place of
 Hermes's own. A drop-in replacement for the [FormatJS](https://formatjs.github.io/) polyfills.
 
 ## Why this library?
@@ -121,7 +121,7 @@ installOnWorkletRuntime(runtime); // one from createWorkletRuntime
 | `Intl.Locale` | all getters, `maximize`, `minimize`, and the Locale Info methods (`getWeekInfo`, `getTextInfo`, `getCalendars`, `getHourCycles`, `getNumberingSystems`, `getTimeZones`, `getCollations`) |
 | `Intl.getCanonicalLocales` | replaced so it accepts `Intl.Locale` objects |
 | `Intl.supportedValuesOf` | calendars, collations, currencies, numbering systems, time zones and units; the values Hermes's own constructors take are checked on first use |
-| `Intl.NumberFormat`, `Number` and `BigInt` `toLocaleString` | on iOS, replaced: Hermes's own there has no `formatToParts` and ignores compact notation, `signDisplay`, `roundingMode` and `-u-nu-`. Every option, `formatToParts`, `formatRange`, `formatRangeToParts`. On Android, Hermes's own, wrapped so it accepts an `Intl.Locale` object |
+| `Intl.NumberFormat`, `Number` and `BigInt` `toLocaleString` | replaced when Hermes lacks `formatToParts` or the range methods. Supports `roundingMode`, exact decimal strings, `formatToParts`, `formatRange` and `formatRangeToParts` on both platforms |
 | `Intl.DateTimeFormat`, `Collator`, `Date` `toLocale*String`, `localeCompare` | Hermes's own, wrapped so they accept an `Intl.Locale` object as the locale |
 
 Each constructor is installed only if Hermes lacks it. On other engines (JSC, web) the import does
@@ -138,13 +138,13 @@ The binaries include ICU4X's recommended set of 514 locales
 
 | Platform | Native size added |
 | --- | --- |
-| Android | 8.8 MB (arm64-v8a), 8.0 MB (armeabi-v7a), 8.8 MB (x86_64), 8.2 MB (x86) |
+| Android | 11.1 MB (arm64-v8a; varies by ABI) |
 | iOS | 10.6 MB (arm64 device) |
 
 Of that, `Intl.DisplayNames` takes about 4.5 MB (the names of every language, region, script and
 currency, in each of the 514 locales), `Intl.Segmenter` 2.4 MB (almost all the Chinese and Japanese
 word dictionary) and, on iOS, `Intl.NumberFormat` 2.3 MB (currency names, compact and unit
-patterns).
+patterns). Android now includes the NumberFormat data too; the exact size depends on the ABI.
 
 To ship only your app's locales (about 3.5 MB per ABI for 5, the Segmenter dictionary
 included), build the binaries yourself: see [CONTRIBUTING.md](.github/CONTRIBUTING.md#custom-locale-set).
@@ -201,8 +201,8 @@ See [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 ## Acknowledgements
 
 - [Hermes](https://github.com/facebook/hermes) and [React Native](https://reactnative.dev), by Meta
-  and the open source community. hermes-intl only adds the `Intl` constructors Hermes does not ship;
-  Hermes's own `NumberFormat`, `DateTimeFormat` and `Collator` stay in charge.
+  and the open source community. hermes-intl adds missing `Intl` constructors and replaces incomplete `NumberFormat` implementations;
+  Hermes's own `DateTimeFormat` and `Collator` stay in charge.
 - [ICU4X](https://github.com/unicode-org/icu4x) and the Unicode CLDR, for the algorithms and the
   locale data.
 - [test262](https://github.com/tc39/test262), the TC39 suite the implementation is checked against.

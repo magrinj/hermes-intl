@@ -678,11 +678,12 @@ module.exports = function (native, global) {
   };
   installConstructor('ListFormat', ListFormat, lfMethods, { supportedLocalesOf: supportedLocalesOf });
 
-  // Intl.NumberFormat, in place of Hermes's own where it has no formatToParts: on Apple platforms,
-  // where it also ignores compact notation, signDisplay, roundingMode and -u-nu-.
+  // Hermes on iOS lacks formatToParts; Android has it but lacks the range methods.
   var HermesNumberFormat = Intl.NumberFormat;
+  var hermesNumberPrototype = typeof HermesNumberFormat === 'function' ? HermesNumberFormat.prototype : undefined;
   var ownNumberFormat = typeof native.nfNew === 'function' &&
-    (typeof HermesNumberFormat !== 'function' || typeof HermesNumberFormat.prototype.formatToParts !== 'function');
+    (hermesNumberPrototype === undefined || typeof hermesNumberPrototype.formatToParts !== 'function' ||
+      typeof hermesNumberPrototype.formatRange !== 'function' || typeof hermesNumberPrototype.formatRangeToParts !== 'function');
   var nfNew = native.nfNew;
   var nfFormat = native.nfFormat;
   var nfFormatRange = native.nfFormatRange;

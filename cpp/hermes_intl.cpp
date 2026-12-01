@@ -21,7 +21,7 @@ struct Owned : NativeState {
 using PluralRulesState = Owned<HiPluralRules, hi_pr_free>;
 using RelativeTimeFormatState = Owned<HiRelativeTimeFormat, hi_rtf_free>;
 using ListFormatState = Owned<HiListFormat, hi_lf_free>;
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
 using NumberFormatState = Owned<HiNumberFormat, hi_nf_free>;
 #endif
 using SegmenterState = Owned<HiSegmenter, hi_seg_free>;
@@ -203,7 +203,7 @@ Object createNative(Runtime &rt, const std::string &hostLocale) {
     return take(rt, hi_lf_format(unwrap<ListFormatState>(rt, a[0]), slices.data(), n, a[2].getBool()));
   });
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
   // Intl.NumberFormat: the digit options as for prNew, then style, currency, currencyDisplay,
   // accounting, unit, unitDisplay, useGrouping, signDisplay, minimumIntegerDigits.
   def(rt, native, "nfNew", 21, [](Runtime &rt, const Value &, const Value *a, size_t) {
