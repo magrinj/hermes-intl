@@ -250,13 +250,16 @@ A low-end Android phone (a Redmi, for example).
 
 `datetime-range.mjs` compares ICU4X's date-only interval formatter against Node's
 V8 `Intl.DateTimeFormat.prototype.formatRange` for a short month, numeric day and
-numeric year in UTC. It covers 23 locale tags and five range shapes (same day,
-same month, cross month, cross year and leap day).
+numeric year in UTC. By default it tests the library’s full recommended locale
+set across five range shapes (same day, same month, cross month, cross year and
+leap day). Pass a repeatable `--locale` to test a consumer-selected subset. The
+timing workload always uses `en-US` so results can be compared between runs.
 
 ```sh
 cargo build --locked --release --manifest-path rust/Cargo.toml --example datetime_range
 node bench/datetime-range.mjs
 node bench/datetime-range.mjs --json
+node bench/datetime-range.mjs --locale en-US --locale de --locale ja --locale th-u-ca-gregory
 node bench/datetime-range.mjs --strict # fails if any output differs from V8
 ```
 
@@ -283,8 +286,9 @@ DATE_RANGE_BACKEND="$PWD/rust/target/datetime-range-icu4c" \
 
 The ICU4C candidate asks the pattern generator for explicit `yMMMd` fields and
 uses the single-date formatter when the interval formatter reports no differing
-fields. It matches the pinned V8 reference in all 115 UTC probes. This result
-only covers range strings for that option set, not full ECMA-402 compatibility.
+fields. The initial 23-locale run matched the pinned V8 reference in all 115
+UTC probes with ICU4C. This limited result does not establish parity across the
+full recommended set or full ECMA-402 compatibility.
 The prototype recreates the pattern generator on every construction; the V8
 constructor can reuse cached locale data. Do not use the two construction
 numbers as an estimate of the eventual app implementation.
@@ -294,7 +298,7 @@ wrapper as `DATE_RANGE_BACKEND` that runs `adb -s <serial> shell -T <binary>`.
 Comparisons still use local Node as the oracle, but the backend's timings come
 from its process on the emulator, excluding ADB transport and the JS/JSI bridge.
 
-Measured on a Simfleet Android 16 (API 36) x86_64 emulator, with seven samples
+Initial 23-locale run on an Android 16 (API 36) x86_64 emulator, with seven samples
 per workload (50,000 reused calls or 3,000 construct-plus-format calls per
 sample):
 
@@ -307,3 +311,10 @@ The unfiltered, statically linked and stripped ICU4C probe is 37,192,880 bytes
 on x86_64. That is the standalone executable size, not an estimate of the
 incremental size of a locale-filtered native module. ICU data and construction
 cost need investigation before this is a viable shipped backend.
+
+With the full recommended locale set on the host, ICU4C 78.3 matches V8
+in 2,555/2,570 cases and ICU4X 2.3 in 2,110/2,570. The ICU4C differences
+are concentrated in `bal-Latn`, `ht`, and `und`; these are still reported as
+mismatches in strict mode. Locale selection in this harness does not add or
+prune native locale data. For shipping custom locale data, see the project's
+[custom locale set instructions](../.github/CONTRIBUTING.md#custom-locale-set).

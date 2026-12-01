@@ -1,16 +1,19 @@
 // cargo build --locked --release --manifest-path rust/Cargo.toml --example datetime_range
-// node bench/datetime-range.mjs [--strict] [--json]
+// node bench/datetime-range.mjs [--locale TAG ...] [--strict] [--json]
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
-// Wallet locale inputs: translation locales, plus startup locale-data languages and
-// the BCP 47 regional tag for Latin America. en-US is Wallet's English fallback.
-const locales = [
-  'en-US', 'de', 'es-ES', 'es-LA', 'es-419', 'es-AR', 'fr', 'hi-IN', 'id', 'it',
-  'ja', 'ko', 'nl', 'pl', 'pt-BR', 'pt-PT', 'ru', 'th', 'tr', 'uk-UA', 'vi-VN',
-  'zh-CN', 'zh-TW',
-];
+const { values: args } = parseArgs({ options: {
+  locale: { type: 'string', multiple: true },
+  strict: { type: 'boolean' },
+  json: { type: 'boolean' },
+  input: { type: 'boolean' },
+} });
+const localeFile = new URL('../rust/locales/recommended.txt', import.meta.url);
+const locales = Intl.getCanonicalLocales(args.locale ?? readFileSync(localeFile, 'utf8').trim().split(/\s+/));
 const dates = [
   ['same day', '2026-11-02', '2026-11-02'],
   ['same month', '2026-11-02', '2026-11-07'],
@@ -25,8 +28,8 @@ const cases = locales.flatMap(locale => dates.map(([shape, start, end]) => ({
 })));
 const binary = process.env.DATE_RANGE_BACKEND ?? fileURLToPath(new URL('../rust/target/release/examples/datetime_range', import.meta.url));
 const input = cases.map(({ locale, start, end }) => `${locale}\t${start}\t${end}\n`).join('');
-if (process.argv.includes('--input')) {
-  process.stdout.write(input);
+if (args.input) {
+  writeFileSync(1, input);
   process.exit(0);
 }
 const run = spawnSync(binary, [], {
@@ -72,7 +75,7 @@ const report = {
     v8: { median: median(v8[mode]), samples: v8[mode] },
   }])), sink,
 };
-if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
+if (args.json) console.log(JSON.stringify(report, null, 2));
 else {
   console.log(`Exact V8 matches: ${report.exact}/${report.total}; space-normalized: ${report.normalized}/${report.total}`);
   console.table(byLocale);
@@ -81,4 +84,4 @@ else {
     'Backend µs/op': values.backend.median, 'Node V8 µs/op': values.v8.median,
   }])));
 }
-if (process.argv.includes('--strict') && mismatches.length) process.exitCode = 1;
+if (args.strict && mismatches.length) process.exitCode = 1;
