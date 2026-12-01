@@ -28,13 +28,23 @@ function icupkg(...args) {
 const inventory = icupkg('-l', input);
 assert.equal(inventory.status, 0, inventory.stderr);
 const items = new Set(inventory.stdout.trimEnd().split('\n'));
-const unrelatedTrees = new Set(['brkitr', 'coll', 'translit', 'unit']);
-const localeTrees = new Set(['curr', 'lang', 'rbnf', 'region', 'zone']);
-const unrelatedResources = new Set(['unames.icu', 'cnvalias.icu', 'units.res']);
+const unrelatedTrees = new Set(['brkitr', 'coll', 'lang', 'translit', 'unit']);
+const localeTrees = new Set(['region', 'zone']);
+const keepCurr = new Set(['curr/root.res', 'curr/pool.res', 'curr/res_index.res', 'curr/supplementalData.res']);
+const keepRbnf = new Set(['rbnf/ja.res', 'rbnf/root.res']);
+const unrelatedResources = new Set([
+  'unames.icu', 'cnvalias.icu', 'units.res', 'uemoji.icu', 'ulayout.icu',
+  'uts46.nrm', 'nfkc.nrm', 'nfkc_cf.nrm', 'nfkc_scf.nrm',
+  'windowsZones.res', 'plurals.res', 'pluralRanges.res',
+  'grammaticalFeatures.res', 'genderList.res', 'currencyNumericCodes.res',
+]);
 const remove = new Set([...items].filter(item => {
   const parts = item.split('/');
-  // Date formatters also need currency symbols and territory names (for time-zone names).
+  // Keep minimal currency root data (for formatter init), Japanese RBNF (for ja-JP-u-ca-japanese),
+  // and territory names (for localized time-zone names).
   if (unrelatedTrees.has(parts[0]) || /\.(cnv|spp|cfu)$/.test(item) || unrelatedResources.has(item)) return true;
+  if (parts[0] === 'curr' && !keepCurr.has(item)) return true;
+  if (parts[0] === 'rbnf' && !keepRbnf.has(item)) return true;
   if (!languages) return false;
   if (parts.length > 2 || (parts.length === 2 && !localeTrees.has(parts[0]))) return false;
   const match = /^([a-z]{2,3})(?:_[A-Za-z0-9]+)*\.res$/.exec(parts.at(-1));
