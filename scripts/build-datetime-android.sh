@@ -27,7 +27,7 @@ soname=libhermes_intl_datetime.so
 extra_flags=()
 if [[ -n "${ICU_LTO:-}" ]]; then extra_flags+=("$ICU_LTO"); fi
 if [[ -n "${ICU_DEFS:-}" ]]; then read -r -a defs <<< "$ICU_DEFS"; extra_flags+=("${defs[@]}"); fi
-"$ANDROID_NDK_BIN/${triple}24-clang++" -shared -fPIC -fvisibility=hidden -std=c++17 "${ICU_OPT:--O3}" \
+"$ANDROID_NDK_BIN/${triple}24-clang++" -shared -fPIC -fvisibility=hidden -std=c++17 "${ICU_OPT:--O2}" \
   -fno-exceptions -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
   -Wl,--gc-sections,--icf=safe,--pack-dyn-relocs=android \
   ${extra_flags[@]+"${extra_flags[@]}"} -DHERMES_INTL_DATETIME_SHARED -static-libstdc++ -I"$source/common" -I"$source/i18n" \
