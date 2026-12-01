@@ -10,6 +10,8 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -103,6 +105,7 @@ class FormatterFactory {
   std::optional<std::pair<std::string, DatePattern>> last_;
 };
 
+#ifndef HERMES_INTL_DATETIME_SHARED
 UDate date(const std::string& iso) {
   int year, month, day;
   if (std::sscanf(iso.c_str(), "%d-%d-%d", &year, &month, &day) != 3) {
@@ -119,6 +122,8 @@ UDate date(const std::string& iso) {
   check(status);
   return result;
 }
+
+#endif
 
 std::string format(const Formatter& fmt, UDate start, UDate end) {
   UErrorCode status = U_ZERO_ERROR;
@@ -140,6 +145,7 @@ std::string format(const Formatter& fmt, UDate start, UDate end) {
   return text.toUTF8String(utf8);
 }
 
+#ifndef HERMES_INTL_DATETIME_SHARED
 template<class Operation>
 std::vector<double> measure(Operation op, int count, size_t& sink) {
   for (int i = 0; i < count / 5; ++i) sink += op().size();
@@ -158,8 +164,24 @@ void print(const std::vector<double>& samples) {
   for (size_t i = 0; i < samples.size(); ++i) std::cout << (i ? "," : "") << samples[i];
   std::cout << ']';
 }
+#endif
 }  // namespace
 
+#ifdef HERMES_INTL_DATETIME_SHARED
+// Result is owned by the caller and allocated with malloc.
+extern "C" __attribute__((visibility("default"))) char* hi_datetime_range_utc(
+    const char* locale, double start, double end) noexcept {
+  try {
+    thread_local FormatterFactory factory;
+    const auto text = format(factory.create(locale), start, end);
+    auto* result = static_cast<char*>(std::malloc(text.size() + 1));
+    if (result) std::memcpy(result, text.c_str(), text.size() + 1);
+    return result;
+  } catch (...) {
+    return nullptr;
+  }
+}
+#else
 int main() try {
   FormatterFactory factory;
   std::string line;
@@ -185,3 +207,4 @@ int main() try {
   std::cerr << e.what() << '\n';
   return 1;
 }
+#endif

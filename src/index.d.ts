@@ -8,3 +8,6 @@
  * Needs react-native-worklets and its Babel plugin.
  */
 export function installOnWorkletRuntime(runtime?: object): void;
+
+/** Experimental UTC range string with fixed year/month/day options, if enabled in the native build. */
+export function experimentalFormatDateRangeUtc(locale: string, start: number, end: number): string | undefined;

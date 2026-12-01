@@ -6,6 +6,12 @@
 #include <unordered_map>
 #include <vector>
 
+#ifdef HERMES_INTL_DATETIME_EXPERIMENT
+#include <cmath>
+#include <cstdlib>
+extern "C" char *hi_datetime_range_utc(const char *, double, double) noexcept;
+#endif
+
 using namespace facebook::jsi;
 
 namespace hermes_intl {
@@ -139,6 +145,23 @@ Object createNative(Runtime &rt, const std::string &hostLocale) {
     HiNumber x = toNumber(rt, a[1], s1), y = toNumber(rt, a[2], s2);
     return Value(static_cast<int>(hi_pr_select_range(unwrap<PluralRulesState>(rt, a[0]), &x, &y)));
   });
+
+#ifdef HERMES_INTL_DATETIME_EXPERIMENT
+  def(rt, native, "experimentalFormatDateRangeUtc", 3,
+      [](Runtime &rt, const Value &, const Value *args, size_t count) -> Value {
+        if (count != 3 || !args[0].isString() || !args[1].isNumber() || !args[2].isNumber())
+          throw JSError(rt, "Expected a locale string and two epoch millisecond values");
+        const auto locale = args[0].getString(rt).utf8(rt);
+        const double start = args[1].getNumber(), end = args[2].getNumber();
+        if (locale.find('\0') != std::string::npos || !std::isfinite(start) || !std::isfinite(end) ||
+            std::abs(start) > 8.64e15 || std::abs(end) > 8.64e15 || start > end)
+          throw JSError(rt, "Invalid date range input");
+        const std::unique_ptr<char, decltype(&std::free)> result(
+            hi_datetime_range_utc(locale.c_str(), start, end), std::free);
+        if (!result) throw JSError(rt, "Experimental date range formatting failed");
+        return String::createFromUtf8(rt, result.get());
+      });
+#endif
 
   // Intl.Locale
   def(rt, native, "localeMaximize", 1, [](Runtime &rt, const Value &, const Value *a, size_t) {

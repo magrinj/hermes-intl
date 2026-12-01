@@ -26,6 +26,10 @@
     "prebuilt/ios/HermesIntlCore.xcframework",
     "HermesIntl.podspec",
     "react-native.config.js",
+    "expo.js",
+    "bench/datetime-range-icu4c.cpp",
+    "bench/filter-icu4c-data.mjs",
+    "scripts/build-datetime-android.sh",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "CHANGELOG.md"

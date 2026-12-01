@@ -333,3 +333,78 @@ The earlier ICU4X medium-field baseline matched 2,110/2,570 cases on macOS.
 Locale selection in this harness does not add or prune native locale data.
 For shipping custom locale data, see the project's
 [custom locale set instructions](../.github/CONTRIBUTING.md#custom-locale-set).
+
+### Experimental Android React Native build
+
+This opt-in build adds an experimental UTC range-string host function, not a
+global `Intl.DateTimeFormat` replacement. It does not add an iOS backend.
+Without an artifact configuration, the native module does not link ICU4C.
+
+Prepare one artifact per target ABI using ICU4C 78.3 source, matching host
+`icupkg` and `genccode`, and matching Android PIC static ICU libraries. The
+backend keeps all regional variants of each selected language, English for
+fallback, ICU bundle dependencies, and global data (including time zones).
+
+```json
+{ "dateTimeFormat": { "locales": ["en-US", "fr-CA", "ja"] } }
+```
+
+```sh
+export ANDROID_NDK_BIN=/path/to/ndk/toolchains/llvm/prebuilt/HOST/bin
+bash scripts/build-datetime-android.sh hermes-intl.config.json x86_64 \
+  /path/to/icu/source /path/to/icu/android/x86_64/lib /path/to/icu-artifacts
+```
+
+Pass `--full` instead of the manifest for a full-data comparison. Build the
+artifact before Gradle runs; make it available on the build host (including
+EAS workers). Changing the manifest requires rebuilding the artifact and APK.
+
+**Bare React Native:** Set `hermesIntl.datetimeArtifacts` in
+`android/gradle.properties` to the artifact directory, relative to `android/`,
+and add this to `android/app/build.gradle`:
+
+```groovy
+def datetimeArtifacts = providers.gradleProperty('hermesIntl.datetimeArtifacts').orNull
+if (datetimeArtifacts != null) {
+    android.defaultConfig.externalNativeBuild.cmake.arguments(
+        "-DHERMES_INTL_DATETIME_ARTIFACTS=${rootProject.file(datetimeArtifacts).absolutePath}"
+    )
+}
+```
+
+**Expo (Android):** `hermes-intl/expo` writes the same Gradle property and
+CMake argument during prebuild. Use a native development or release build, not
+Expo Go. In the Expo app config, add:
+
+```json
+{ "plugins": [["hermes-intl/expo", { "artifactsDir": "./icu-artifacts" }]] }
+```
+
+The experimental helper returns `undefined` if the native artifact was not
+linked or the JS engine is not Hermes:
+
+```js
+import { experimentalFormatDateRangeUtc } from 'hermes-intl';
+
+const text = experimentalFormatDateRangeUtc('ja', Date.UTC(2026, 10, 2), Date.UTC(2026, 10, 7));
+```
+
+The example app logs `HERMES_INTL_DATE_RANGE` records from the TurboModule
+when built with `-PhermesIntl.datetimeArtifacts=/path/to/icu-artifacts`. These
+smoke records are separate from the strict V8 parity runner.
+
+On an Android 16 (API 36) x86_64 emulator, a 15-language-family manifest
+preserved exact V8 output for all 1,260 range-string cases across 252 locale
+inputs when calling the shared library directly. The filtered release APK
+also passed five smoke cases through Hermes and the TurboModule.
+
+| x86_64 example release build | New native library (bytes) | Signed APK (bytes) |
+| --- | ---: | ---: |
+| Date-range experiment disabled | 0 | 35,059,245 |
+| Filtered ICU4C data | 21,076,920 | 56,145,536 |
+| Full ICU4C data | 36,782,056 | 71,857,792 |
+
+These are measurements of the example app, not production arm64 or Play
+Store delivery sizes. Filtering removes locale bundles, not unused ICU
+features or global data. Expo SDK 57 prebuild was verified separately; the
+on-device test used the bare React Native APK.

@@ -12,3 +12,8 @@ test('installOnWorkletRuntime does nothing off Hermes', () => {
   const { installOnWorkletRuntime } = require('../src/index.js');
   assert.strictEqual(installOnWorkletRuntime(), undefined);
 });
+
+test('experimental UTC range formatting is unavailable off Hermes', () => {
+  const { experimentalFormatDateRangeUtc } = require('../src/index.js');
+  assert.strictEqual(experimentalFormatDateRangeUtc('en-US', 0, 0), undefined);
+});
