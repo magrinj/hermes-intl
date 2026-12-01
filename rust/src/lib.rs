@@ -225,7 +225,7 @@ pub unsafe extern "C" fn hi_rtf_format(
     })
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
 unsafe fn value(n: &HiNumber) -> number::Value {
     match decimal(n) {
         Some(d) => number::Value::Finite(d),
@@ -234,17 +234,17 @@ unsafe fn value(n: &HiNumber) -> number::Value {
     }
 }
 
-// Intl.NumberFormat replaces Hermes's own only on Apple platforms (js/bootstrap.js).
+// Intl.NumberFormat host functions for Apple and Android (js/bootstrap.js).
 
 /// ISO 4217 minor unit digits; 2 for an unknown code.
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
 #[no_mangle]
 pub unsafe extern "C" fn hi_currency_digits(code: *const c_char, len: usize) -> u8 {
     number::currency_digits(str(code, len))
 }
 
 /// `unit`: a sanctioned unit or two joined by "-per-" (style unit). Null if the locale has no data.
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
 #[no_mangle]
 pub unsafe extern "C" fn hi_nf_new(
     locale: *const c_char,
@@ -257,7 +257,7 @@ pub unsafe extern "C" fn hi_nf_new(
         .map_or(core::ptr::null_mut(), |f| Box::into_raw(Box::new(f)))
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
 #[no_mangle]
 pub unsafe extern "C" fn hi_nf_free(f: *mut number::NumberFormat) {
     if !f.is_null() {
@@ -266,7 +266,7 @@ pub unsafe extern "C" fn hi_nf_free(f: *mut number::NumberFormat) {
 }
 
 /// `packed` = formatToParts encoding (parts.rs).
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
 #[no_mangle]
 pub unsafe extern "C" fn hi_nf_format(
     f: *const number::NumberFormat,
@@ -277,7 +277,7 @@ pub unsafe extern "C" fn hi_nf_format(
 }
 
 /// `x` and `y` not NaN. `packed` = formatRangeToParts encoding, sources in bits 5 and 6.
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
 #[no_mangle]
 pub unsafe extern "C" fn hi_nf_format_range(
     f: *const number::NumberFormat,
@@ -291,7 +291,7 @@ pub unsafe extern "C" fn hi_nf_format_range(
     )
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(any(target_vendor = "apple", target_os = "android"))]
 fn join(segs: Vec<parts::Seg>, packed: bool) -> String {
     if packed {
         parts::pack(&segs)
