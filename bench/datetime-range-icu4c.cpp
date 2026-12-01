@@ -12,8 +12,10 @@
 #include <cstdio>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -56,7 +58,13 @@ icu::Locale resolveLocale(const std::string& tag) {
   return icu::Locale::getUS();
 }
 
-Formatter formatter(const std::string& tag) {
+struct DatePattern {
+  icu::Locale locale;
+  icu::UnicodeString pattern;
+  icu::UnicodeString skeleton;
+};
+
+DatePattern resolvePattern(const std::string& tag) {
   UErrorCode status = U_ZERO_ERROR;
   const auto locale = resolveLocale(tag);
   // Select the actual pattern before extracting its skeleton, as V8 does.
@@ -67,15 +75,33 @@ Formatter formatter(const std::string& tag) {
   check(status);
   const auto skeleton = icu::DateTimePatternGenerator::staticGetSkeleton(pattern, status);
   check(status);
+  return {locale, pattern, skeleton};
+}
+
+Formatter formatter(const DatePattern& data) {
+  UErrorCode status = U_ZERO_ERROR;
   auto interval = std::unique_ptr<icu::DateIntervalFormat>(
-      icu::DateIntervalFormat::createInstance(skeleton, locale, status));
+      icu::DateIntervalFormat::createInstance(data.skeleton, data.locale, status));
   check(status);
-  auto single = std::make_unique<icu::SimpleDateFormat>(pattern, locale, status);
+  auto single = std::make_unique<icu::SimpleDateFormat>(data.pattern, data.locale, status);
   check(status);
   interval->setTimeZone(*icu::TimeZone::getGMT());
   single->setTimeZone(*icu::TimeZone::getGMT());
   return {std::move(interval), std::move(single)};
 }
+
+class FormatterFactory {
+ public:
+  Formatter create(const std::string& tag) {
+    // Cache only the last locale's pattern for this fixed set of options.
+    // Every construction still owns fresh, mutable ICU formatters.
+    if (!last_ || last_->first != tag) last_.emplace(tag, resolvePattern(tag));
+    return formatter(last_->second);
+  }
+
+ private:
+  std::optional<std::pair<std::string, DatePattern>> last_;
+};
 
 UDate date(const std::string& iso) {
   int year, month, day;
@@ -135,23 +161,24 @@ void print(const std::vector<double>& samples) {
 }  // namespace
 
 int main() try {
+  FormatterFactory factory;
   std::string line;
   while (std::getline(std::cin, line)) {
     const auto first = line.find('\t');
     const auto second = line.find('\t', first + 1);
     if (first == std::string::npos || second == std::string::npos) return 1;
-    const auto fmt = formatter(line.substr(0, first));
+    const auto fmt = factory.create(line.substr(0, first));
     std::cout << format(fmt, date(line.substr(first + 1, second - first - 1)),
                        date(line.substr(second + 1))) << '\n';
   }
   const auto start = date("2026-11-02");
   const auto end = date("2026-11-07");
-  const auto fmt = formatter("en-US");
+  const auto fmt = factory.create("en-US");
   size_t sink = 0;
   std::cout << "{\"reuse\":";
   print(measure([&] { return format(fmt, start, end); }, 50000, sink));
   std::cout << ",\"construct\":";
-  print(measure([&] { return format(formatter("en-US"), start, end); }, 3000, sink));
+  print(measure([&] { return format(factory.create("en-US"), start, end); }, 3000, sink));
   std::cout << ",\"sink\":" << sink << "}\n";
   return 0;
 } catch (const std::exception& e) {

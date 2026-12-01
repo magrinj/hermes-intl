@@ -297,9 +297,12 @@ The strict ICU4C run matched all 2,570 cases (514 locales × five UTC date
 ranges) on both macOS arm64 and an Android 16 (API 36) x86_64 emulator. The
 oracle was Node 24.21.0 (V8 13.6, ICU 78.3, CLDR 48.0). This verifies one
 `formatRange` option set, not full ECMA-402 compatibility.
-The prototype recreates the pattern generator on every construction; the V8
-constructor can reuse cached locale data. Do not use the two construction
-numbers as an estimate of the eventual app implementation.
+
+The prototype caches one entry: the last requested locale and its resolved
+pattern and skeleton for the fixed options above. It still constructs fresh
+range and single-date formatters on every call. Switching locale misses the
+cache; the repeated `en-US` benchmark measures a warm cache, not first-call
+or mixed-locale construction.
 
 The executable can also be cross-compiled and pushed to Android. Provide a
 wrapper as `DATE_RANGE_BACKEND` that runs `adb -s <serial> shell -T <binary>`.
@@ -311,11 +314,17 @@ Medians for `en-US`, from seven samples per workload (50,000 reused calls or
 
 | Runtime | Reuse (µs/op) | Construct + format (µs/op) |
 | --- | ---: | ---: |
-| Node V8, macOS arm64 | 12.93 | 78.98 |
-| ICU4C 78.3, macOS arm64 | 0.92 | 135.28 |
-| ICU4C 78.3, Android x86_64 | 1.75 | 260.65 |
+| Node V8, macOS arm64 | 13.06 | 74.82 |
+| ICU4C 78.3 uncached, macOS arm64 | 0.94 | 132.54 |
+| ICU4C 78.3 cached, macOS arm64 | 0.93 | 39.82 |
+| ICU4C 78.3 uncached, Android x86_64 | 2.24 | 401.78 |
+| ICU4C 78.3 cached, Android x86_64 | 2.53 | 78.01 |
 
-The unfiltered, statically linked and stripped ICU4C probe is 37,194,432 bytes
+Uncached rows use revision `155ea19`, rerun on the same host and emulator
+as the cached rows. Both builds passed the same strict corpus. These native
+timings are not end-to-end JavaScript timings; V8 was not timed on Android.
+
+The unfiltered, statically linked and stripped ICU4C probe is 37,195,184 bytes
 on x86_64. That is the standalone executable size, not an estimate of the
 incremental size of a locale-filtered native module. ICU data and construction
 cost need investigation before this is a viable shipped backend.
