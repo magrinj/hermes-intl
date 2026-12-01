@@ -23,21 +23,26 @@ const fmt = locale => new Intl.DateTimeFormat(locale, options);
 const cases = locales.flatMap(locale => dates.map(([shape, start, end]) => ({
   locale, shape, start, end, v8: fmt(locale).formatRange(new Date(start), new Date(end)),
 })));
-const binary = fileURLToPath(new URL('../rust/target/release/examples/datetime_range', import.meta.url));
+const binary = process.env.DATE_RANGE_BACKEND ?? fileURLToPath(new URL('../rust/target/release/examples/datetime_range', import.meta.url));
+const input = cases.map(({ locale, start, end }) => `${locale}\t${start}\t${end}\n`).join('');
+if (process.argv.includes('--input')) {
+  process.stdout.write(input);
+  process.exit(0);
+}
 const run = spawnSync(binary, [], {
-  input: cases.map(({ locale, start, end }) => `${locale}\t${start}\t${end}\n`).join(''),
+  input,
   encoding: 'utf8',
 });
 if (run.error) throw run.error;
 assert.equal(run.status, 0, run.stderr);
-const lines = run.stdout.trimEnd().split('\n');
+const lines = run.stdout.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
 const rust = JSON.parse(lines.pop());
 assert.equal(lines.length, cases.length);
-const results = cases.map((c, i) => ({ ...c, icu4x: lines[i] }));
-const mismatches = results.filter(c => c.v8 !== c.icu4x);
+const results = cases.map((c, i) => ({ ...c, backend: lines[i] }));
+const mismatches = results.filter(c => c.v8 !== c.backend);
 const normalized = s => s.replace(/[\u00a0\u2009\u202f]/g, ' ');
 const byLocale = Object.fromEntries(locales.map(locale => [locale,
-  results.filter(c => c.locale === locale && c.v8 === c.icu4x).length,
+  results.filter(c => c.locale === locale && c.v8 === c.backend).length,
 ]));
 
 let sink = 0;
@@ -61,9 +66,9 @@ const report = {
   reference: { node: process.versions.node, v8: process.versions.v8, icu: process.versions.icu,
     cldr: process.versions.cldr, os: process.platform, arch: process.arch },
   total: cases.length, exact: cases.length - mismatches.length,
-  normalized: results.filter(c => normalized(c.v8) === normalized(c.icu4x)).length,
+  normalized: results.filter(c => normalized(c.v8) === normalized(c.backend)).length,
   byLocale, mismatches, microsecondsPerOperation: Object.fromEntries(Object.keys(v8).map(mode => [mode, {
-    icu4x: { median: median(rust[mode]), samples: rust[mode] },
+    backend: { median: median(rust[mode]), samples: rust[mode] },
     v8: { median: median(v8[mode]), samples: v8[mode] },
   }])), sink,
 };
@@ -71,9 +76,9 @@ if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2)
 else {
   console.log(`Exact V8 matches: ${report.exact}/${report.total}; space-normalized: ${report.normalized}/${report.total}`);
   console.table(byLocale);
-  console.table(mismatches.map(({ locale, shape, v8, icu4x }) => ({ locale, shape, v8, icu4x })));
+  console.table(mismatches.map(({ locale, shape, v8, backend }) => ({ locale, shape, v8, backend })));
   console.table(Object.fromEntries(Object.entries(report.microsecondsPerOperation).map(([mode, values]) => [mode, {
-    'Rust ICU4X µs/op': values.icu4x.median, 'Node V8 µs/op': values.v8.median,
+    'Backend µs/op': values.backend.median, 'Node V8 µs/op': values.v8.median,
   }])));
 }
 if (process.argv.includes('--strict') && mismatches.length) process.exitCode = 1;

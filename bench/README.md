@@ -269,3 +269,41 @@ same host, not an Android or iOS app. Input dates are parsed outside the timed
 loops; the Rust timings do not include JS or JSI overhead. Both timings include
 allocating the output string, with separate reuse and construct-plus-format
 loops. Use a device harness before making app performance claims.
+
+To compare a second backend, point `DATE_RANGE_BACKEND` at an executable that
+reads the three-column TSV produced by `--input` and writes one result per line
+plus a final JSON timing record. For example, with ICU4C 78.3 installed:
+
+```sh
+c++ -std=c++17 -O3 $(pkg-config --cflags icu-i18n) bench/datetime-range-icu4c.cpp \
+  $(pkg-config --libs icu-i18n) -o rust/target/datetime-range-icu4c
+DATE_RANGE_BACKEND="$PWD/rust/target/datetime-range-icu4c" \
+  node bench/datetime-range.mjs --strict
+```
+
+The ICU4C candidate asks the pattern generator for explicit `yMMMd` fields and
+uses the single-date formatter when the interval formatter reports no differing
+fields. It matches the pinned V8 reference in all 115 UTC probes. This result
+only covers range strings for that option set, not full ECMA-402 compatibility.
+The prototype recreates the pattern generator on every construction; the V8
+constructor can reuse cached locale data. Do not use the two construction
+numbers as an estimate of the eventual app implementation.
+
+The executable can also be cross-compiled and pushed to Android. Provide a
+wrapper as `DATE_RANGE_BACKEND` that runs `adb -s <serial> shell -T <binary>`.
+Comparisons still use local Node as the oracle, but the backend's timings come
+from its process on the emulator, excluding ADB transport and the JS/JSI bridge.
+
+Measured on a Simfleet Android 16 (API 36) x86_64 emulator, with seven samples
+per workload (50,000 reused calls or 3,000 construct-plus-format calls per
+sample):
+
+| Standalone backend | Exact V8 matches | Reuse (µs/op) | Construct + format (µs/op) |
+| --- | ---: | ---: | ---: |
+| ICU4X 2.3 | 93/115 | 1.19 | 11.74 |
+| ICU4C 78.3 | 115/115 | 1.73 | 269.06 |
+
+The unfiltered, statically linked and stripped ICU4C probe is 37,192,880 bytes
+on x86_64. That is the standalone executable size, not an estimate of the
+incremental size of a locale-filtered native module. ICU data and construction
+cost need investigation before this is a viable shipped backend.

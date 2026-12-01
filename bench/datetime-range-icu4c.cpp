@@ -1,0 +1,130 @@
+// Experimental backend comparison; not linked into the library.
+#include <unicode/calendar.h>
+#include <unicode/dtitvfmt.h>
+#include <unicode/dtptngen.h>
+#include <unicode/gregocal.h>
+#include <unicode/locid.h>
+#include <unicode/timezone.h>
+#include <unicode/smpdtfmt.h>
+
+#include <chrono>
+#include <cstdio>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+struct Formatter {
+  std::unique_ptr<icu::DateIntervalFormat> interval;
+  std::unique_ptr<icu::SimpleDateFormat> single;
+};
+
+void check(UErrorCode status) {
+  if (U_FAILURE(status)) throw std::runtime_error(u_errorName(status));
+}
+
+Formatter formatter(const std::string& tag) {
+  UErrorCode status = U_ZERO_ERROR;
+  const auto locale = icu::Locale::forLanguageTag(tag, status);
+  check(status);
+  // Select the actual pattern before extracting its skeleton, as V8 does.
+  const auto generator = std::unique_ptr<icu::DateTimePatternGenerator>(
+      icu::DateTimePatternGenerator::createInstance(locale, status));
+  check(status);
+  const auto pattern = generator->getBestPattern(icu::UnicodeString("yMMMd"), status);
+  check(status);
+  const auto skeleton = icu::DateTimePatternGenerator::staticGetSkeleton(pattern, status);
+  check(status);
+  auto interval = std::unique_ptr<icu::DateIntervalFormat>(
+      icu::DateIntervalFormat::createInstance(skeleton, locale, status));
+  check(status);
+  auto single = std::make_unique<icu::SimpleDateFormat>(pattern, locale, status);
+  check(status);
+  interval->setTimeZone(*icu::TimeZone::getGMT());
+  single->setTimeZone(*icu::TimeZone::getGMT());
+  return {std::move(interval), std::move(single)};
+}
+
+UDate date(const std::string& iso) {
+  int year, month, day;
+  if (std::sscanf(iso.c_str(), "%d-%d-%d", &year, &month, &day) != 3) {
+    throw std::runtime_error("expected YYYY-MM-DD");
+  }
+  UErrorCode status = U_ZERO_ERROR;
+  icu::GregorianCalendar cal(*icu::TimeZone::getGMT(), status);
+  check(status);
+  cal.setGregorianChange(-8.64e15, status);
+  check(status);
+  cal.clear();
+  cal.set(year, month - 1, day);
+  const auto result = cal.getTime(status);
+  check(status);
+  return result;
+}
+
+std::string format(const Formatter& fmt, UDate start, UDate end) {
+  UErrorCode status = U_ZERO_ERROR;
+  const icu::DateInterval range(start, end);
+  auto value = fmt.interval->formatToValue(range, status);
+  check(status);
+  icu::ConstrainedFieldPosition pos;
+  pos.constrainCategory(UFIELD_CATEGORY_DATE_INTERVAL_SPAN);
+  // V8 falls back to the original single-date formatter when ICU emits no span.
+  icu::UnicodeString text;
+  if (!value.nextPosition(pos, status)) {
+    fmt.single->format(start, text);
+    text.findAndReplace(icu::UnicodeString(static_cast<UChar>(0x202f)), icu::UnicodeString(" "));
+  } else {
+    text = value.toString(status);
+  }
+  check(status);
+  std::string utf8;
+  return text.toUTF8String(utf8);
+}
+
+template<class Operation>
+std::vector<double> measure(Operation op, int count, size_t& sink) {
+  for (int i = 0; i < count / 5; ++i) sink += op().size();
+  std::vector<double> samples;
+  for (int sample = 0; sample < 7; ++sample) {
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < count; ++i) sink += op().size();
+    samples.push_back(std::chrono::duration<double, std::micro>(
+        std::chrono::steady_clock::now() - start).count() / count);
+  }
+  return samples;
+}
+
+void print(const std::vector<double>& samples) {
+  std::cout << '[';
+  for (size_t i = 0; i < samples.size(); ++i) std::cout << (i ? "," : "") << samples[i];
+  std::cout << ']';
+}
+}  // namespace
+
+int main() try {
+  std::string line;
+  while (std::getline(std::cin, line)) {
+    const auto first = line.find('\t');
+    const auto second = line.find('\t', first + 1);
+    if (first == std::string::npos || second == std::string::npos) return 1;
+    const auto fmt = formatter(line.substr(0, first));
+    std::cout << format(fmt, date(line.substr(first + 1, second - first - 1)),
+                       date(line.substr(second + 1))) << '\n';
+  }
+  const auto start = date("2026-11-02");
+  const auto end = date("2026-11-07");
+  const auto fmt = formatter("en-US");
+  size_t sink = 0;
+  std::cout << "{\"reuse\":";
+  print(measure([&] { return format(fmt, start, end); }, 50000, sink));
+  std::cout << ",\"construct\":";
+  print(measure([&] { return format(formatter("en-US"), start, end); }, 3000, sink));
+  std::cout << ",\"sink\":" << sink << "}\n";
+  return 0;
+} catch (const std::exception& e) {
+  std::cerr << e.what() << '\n';
+  return 1;
+}
