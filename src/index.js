@@ -42,9 +42,4 @@ function installOnWorkletRuntime(runtime) {
   else worklets.runOnRuntimeSync(runtime, install, installed);
 }
 
-// This fixed-options probe does not install or replace Intl.DateTimeFormat.
-function experimentalFormatDateRangeUtc(locale, start, end) {
-  return installed?.experimentalFormatDateRangeUtc?.(locale, start, end);
-}
-
-module.exports = { installOnWorkletRuntime, experimentalFormatDateRangeUtc };
+module.exports = { installOnWorkletRuntime };

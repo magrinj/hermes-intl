@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { withAppBuildGradle, withGradleProperties } = require('expo/config-plugins');
+const { withAppBuildGradle, withGradleProperties, withPodfile } = require('expo/config-plugins');
 
 const key = 'hermesIntl.datetimeArtifacts';
 const marker = '// hermes-intl experimental date range';
@@ -13,6 +13,16 @@ module.exports = function withHermesIntlDateRange(config, { artifactsDir } = {})
     const dir = path.resolve(mod.modRequest.projectRoot, artifactsDir);
     mod.modResults = mod.modResults.filter(item => item.type !== 'property' || item.key !== key);
     mod.modResults.push({ type: 'property', key, value: path.relative(android, dir) || '.' });
+    return mod;
+  });
+  config = withPodfile(config, mod => {
+    const iosDir = mod.modRequest.platformProjectRoot;
+    const dir = path.resolve(mod.modRequest.projectRoot, artifactsDir);
+    const rel = path.relative(iosDir, dir) || '.';
+    const podMarker = '# hermes-intl optional DateTimeFormat artifact';
+    if (!mod.modResults.contents.includes(podMarker)) {
+      mod.modResults.contents = `${podMarker}\nENV['HERMES_INTL_DATETIME_ARTIFACTS'] ||= File.expand_path(${JSON.stringify(rel)}, __dir__)\n\n${mod.modResults.contents}`;
+    }
     return mod;
   });
   return withAppBuildGradle(config, mod => {

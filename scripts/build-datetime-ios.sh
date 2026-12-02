@@ -25,8 +25,6 @@ node "$root/bench/filter-icu4c-data.mjs" "$config" "$data" "$scratch/icudt78l.da
 "${GENCCODE:-genccode}" -a gcc-darwin -e icudt78 -f icu_data -d "$scratch" "$scratch/icudt78l.dat"
 # Do not interpose ICU data or functions used by other native modules.
 cat > "$scratch/exports.txt" <<'EOF'
-_hi_datetime_range_utc
-_hi_datetime_range_format
 _hi_dtf_new
 _hi_dtf_free
 _hi_dtf_format
@@ -43,7 +41,7 @@ if [[ -n "${ICU_DEFS:-}" ]]; then read -r -a defs <<< "$ICU_DEFS"; extra_flags+=
   -Wl,-dead_strip -Wl,-exported_symbols_list,"$scratch/exports.txt" \
   ${extra_flags[@]+"${extra_flags[@]}"} -DHERMES_INTL_DATETIME_SHARED \
   -I"$source/common" -I"$source/i18n" \
-  "$root/bench/datetime-range-icu4c.cpp" "$scratch/icu_data.S" \
+  "$root/cpp/datetime_icu4c.cpp" "$scratch/icu_data.S" \
   "$libs/libicui18n.a" "$libs/libicuuc.a" \
   -install_name "@rpath/HermesIntlDatetime.framework/HermesIntlDatetime" \
   -o "$fw_dir/HermesIntlDatetime"

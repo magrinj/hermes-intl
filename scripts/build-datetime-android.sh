@@ -22,7 +22,7 @@ trap 'rm -rf "$scratch"' EXIT
 node "$root/bench/filter-icu4c-data.mjs" "$config" "$data" "$scratch/icudt78l.dat"
 "${GENCCODE:-genccode}" -a gcc -e icudt78 -f icu_data -d "$scratch" "$scratch/icudt78l.dat"
 # Do not interpose ICU data or functions used by other native modules.
-printf '{ global: hi_datetime_range_utc; hi_datetime_range_format; hi_dtf_new; hi_dtf_free; hi_dtf_format; hi_dtf_canonical_timezone; hi_dtf_default_timezone; hi_dtf_is_valid_calendar; hi_dtf_is_valid_numbering_system; local: *; };\n' > "$scratch/exports.map"
+printf '{ global: hi_dtf_new; hi_dtf_free; hi_dtf_format; hi_dtf_canonical_timezone; hi_dtf_default_timezone; hi_dtf_is_valid_calendar; hi_dtf_is_valid_numbering_system; local: *; };\n' > "$scratch/exports.map"
 soname=libhermes_intl_datetime.so
 extra_flags=()
 if [[ -n "${ICU_LTO:-}" ]]; then extra_flags+=("$ICU_LTO"); fi
@@ -31,7 +31,7 @@ if [[ -n "${ICU_DEFS:-}" ]]; then read -r -a defs <<< "$ICU_DEFS"; extra_flags+=
   -fno-exceptions -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
   -Wl,--gc-sections,--icf=safe,--pack-dyn-relocs=android \
   ${extra_flags[@]+"${extra_flags[@]}"} -DHERMES_INTL_DATETIME_SHARED -static-libstdc++ -I"$source/common" -I"$source/i18n" \
-  "$root/bench/datetime-range-icu4c.cpp" "$scratch/icu_data.S" \
+  "$root/cpp/datetime_icu4c.cpp" "$scratch/icu_data.S" \
   "$libs/libicui18n.a" "$libs/libicuuc.a" -Wl,--version-script,"$scratch/exports.map" \
   -Wl,-soname,"$soname" -Wl,-z,max-page-size=16384 -ldl -lm -o "$scratch/$soname"
 "$ANDROID_NDK_BIN/llvm-strip" "$scratch/$soname"
