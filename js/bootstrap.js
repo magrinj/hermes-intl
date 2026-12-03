@@ -644,6 +644,15 @@ module.exports = function (native, global) {
   var arrayIteratorPrototype = getPrototypeOf([][iteratorSym]());
   var arrayIteratorNext = arrayIteratorPrototype.next;
 
+  // IteratorClose after a throw: the iterator's own error, if any, is dropped.
+  function closeArrayIterator(array) {
+    var it = call(arrayValues, array);
+    try {
+      var ret = it['return'];
+      if (ret !== undefined && ret !== null) call(ret, it);
+    } catch (e) {}
+  }
+
   // StringListFromIterable. An array with untouched iteration is read by index, skipping the
   // iterator, but copied: native must get the strings checked here, not a getter's next value.
   // for-of closes the iterator on throw.
@@ -653,7 +662,11 @@ module.exports = function (native, global) {
     if (isArray(iterable) && iterable[iteratorSym] === arrayValues && arrayIteratorPrototype.next === arrayIteratorNext) {
       for (var i = 0; i < iterable.length; i++) {
         var item = iterable[i];
-        if (typeof item !== 'string') throw new TypeError('Iterable yielded ' + item + ' which is not a string');
+        if (typeof item !== 'string') {
+          var error = new TypeError('Iterable yielded ' + item + ' which is not a string');
+          closeArrayIterator(iterable);
+          throw error;
+        }
         append(list, item);
       }
       return list;

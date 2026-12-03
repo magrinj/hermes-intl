@@ -30,4 +30,13 @@ String.prototype[Symbol.split] = function () { return []; };
 var nu = new Intl.RelativeTimeFormat('en-u-nu-arab').resolvedOptions().numberingSystem;
 delete String.prototype[Symbol.split];
 check(nu, 'arab', 'patched Symbol.split');
+var closed = 0;
+Object.prototype.return = function () { closed++; return {}; };
+try {
+  new Intl.ListFormat('en').format(['a', 1]);
+} catch (e) {
+  check(e instanceof TypeError, true, 'non-string list element');
+}
+delete Object.prototype.return;
+check(closed, 1, 'list iterator closed');
 print('regressions: ok');
