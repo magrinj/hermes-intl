@@ -188,7 +188,7 @@ module.exports = function (native, global) {
     if (v === undefined) return fallback;
     v = +v; // throws for Symbol and BigInt, as ToNumber does
     if (!isFinite_(v) || v < min || v > max) throw new RangeError('Value out of range');
-    return floor(v);
+    return floor(v) + 0; // -0 → +0
   }
 
   function getNumberOption(options, key, min, max, fallback) {
