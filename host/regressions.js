@@ -24,4 +24,6 @@ var percent = { style: 'unit', unit: 'percent' };
 check(new Intl.NumberFormat('de', percent).format(1), '1 %', 'de percent unit');
 check(new Intl.NumberFormat('tr', percent).format(-1), '-%1', 'tr percent unit');
 check(new Intl.NumberFormat('de', percent).formatToParts(1)[2].type, 'unit', 'percent unit part');
+var negZero = new Intl.PluralRules('en', { minimumFractionDigits: -0 }).resolvedOptions().minimumFractionDigits;
+check(Object.is(negZero, 0), true, '-0 digit option');
 print('regressions: ok');
