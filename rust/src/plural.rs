@@ -378,6 +378,22 @@ pub fn from_str(s: &str) -> Option<Decimal> {
         Some(i) => (&s[..i], s[i + 1..].parse::<i16>().ok()?),
         None => (s, 0),
     };
+    // Decimal holds 32,767 fraction digits. The JS layer turns values below Number's range to 0,
+    // so rounding never reads past position -421 (21 significant digits after 1e-400): keep the
+    // digits up to there, and one more when any dropped digit is not zero, so ties stay exact.
+    let fraction = m.find('.').map_or(m.len(), |dot| dot + 1);
+    let keep = (fraction as i32 + 421 + i32::from(e)).max(fraction as i32) as usize;
+    let mut short;
+    let m = match m.get(keep..) {
+        Some(rest) if !rest.is_empty() => {
+            short = m[..keep].to_owned();
+            if rest.bytes().any(|b| b != b'0') {
+                short.push('1');
+            }
+            short.trim_end_matches('.')
+        }
+        _ => m,
+    };
     let mut d: Decimal = m.parse().ok()?;
     d.multiply_pow10(e);
     Some(d)
