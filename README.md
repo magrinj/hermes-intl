@@ -28,7 +28,7 @@ Hermes's own. A drop-in replacement for the [FormatJS](https://formatjs.github.i
   on the platform, and its plurals for decimals are wrong in some languages.
 - **Drop-in.** It installs the standard `Intl` constructors, so code and libraries that use them
   (i18next, react-intl, Luxon) pick it up without changes. The app ships ~400 KB less JavaScript
-  and 8.0 to 8.8 MB more native code per Android ABI, 10.6 MB on iOS, most of it the names of every
+  and 10.3 to 11.2 MB more native code per Android ABI, 10.6 MB on iOS, most of it the names of every
   language, region and currency in 514 locales ([fewer locales](#locales-and-size) make it much
   smaller).
 
@@ -53,6 +53,28 @@ scores **94/100 with hermes-intl and 62 with FormatJS**, which keeps the JS thre
 The charts are from 2026-09-30. Timings move with the phone's state: a re-run the next day, with the
 phone charging and cooler, sped up both builds and FormatJS more, for 200 to 385 times per call and
 89 times on 10,000 notifications ([re-run](bench/README.md#re-run-on-2026-10-01)).
+
+### Against FormatJS's native Intl
+
+FormatJS also ships a native Intl for Hermes, [`@formatjs/react-native-hermes-intl`](https://formatjs.github.io/docs/guides/hermes-intl)
+(0.3.1). It replaces all 12 APIs, Hermes's `DateTimeFormat` and `Collator` included. Same app,
+Pixel 8a, medians of 5 alternated runs on 2026-12-03:
+
+| | hermes-intl | FormatJS native |
+| --- | ---: | ---: |
+| APK, arm64-v8a | 34.2 MB | 54.3 MB |
+| `Intl` setup at startup | 4.5 ms | 49 ms |
+| Memory (PSS) at rest | 144 MB | 158 MB |
+| Memory (PSS) after the Bench run | 151 MB | 201 MB |
+| First `new RelativeTimeFormat("pl")` | 107 µs | 3,627 µs |
+| First `new Intl.Locale(...)` | 158 µs | 855 µs |
+| `PluralRules.select`, `RelativeTimeFormat.format` | 1.4 µs, 1.1 µs | 1.3 µs, 1.3 µs |
+| Default locale, phone set to French | `fr-FR` | `en` |
+
+Once warm, both are about as fast per call: hermes-intl is ahead on most constructors,
+`RelativeTimeFormat.format` and `selectRange`, FormatJS on `ListFormat`, `formatToParts` and
+`Intl.Locale` with options. They differ most on first use, when FormatJS decompresses a locale's
+data.
 
 Every number, the other devices, conformance and how to reproduce: [bench/README.md](bench/README.md).
 
@@ -138,13 +160,12 @@ The binaries include ICU4X's recommended set of 514 locales
 
 | Platform | Native size added |
 | --- | --- |
-| Android | 11.1 MB (arm64-v8a; varies by ABI) |
+| Android | 11.1 MB (arm64-v8a), 10.3 MB (armeabi-v7a), 11.2 MB (x86_64), 10.6 MB (x86) |
 | iOS | 10.6 MB (arm64 device) |
 
 Of that, `Intl.DisplayNames` takes about 4.5 MB (the names of every language, region, script and
 currency, in each of the 514 locales), `Intl.Segmenter` 2.4 MB (almost all the Chinese and Japanese
-word dictionary) and, on iOS, `Intl.NumberFormat` 2.3 MB (currency names, compact and unit
-patterns). Android now includes the NumberFormat data too; the exact size depends on the ABI.
+word dictionary) and `Intl.NumberFormat` 2.3 MB (currency names, compact and unit patterns).
 
 To ship only your app's locales (about 3.5 MB per ABI for 5, the Segmenter dictionary
 included), build the binaries yourself: see [CONTRIBUTING.md](.github/CONTRIBUTING.md#custom-locale-set).
