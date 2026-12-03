@@ -56,4 +56,5 @@ check(new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).format
 check(new Intl.NumberFormat('ar', { style: 'currency', currency: 'EUR', signDisplay: 'always' }).format(3), '\u200f\u200e+3.00\u00a0\u20ac', 'ar plus inside the currency pattern');
 check(new Intl.NumberFormat('mr', { style: 'percent' }).format(12345.67), '\u0967,\u0968\u0969\u096a,\u096b\u096c\u096d%', 'mr percent grouping');
 check(new Intl.NumberFormat('en-u-nu-arab', { notation: 'scientific' }).format(5), '\u0665\u0627\u0633\u0660', 'exponential of the numbering system');
+check(new Intl.NumberFormat('en').format('0.' + Array(40001).join('1')), '0.111', 'a decimal string past 32,767 digits');
 print('regressions: ok');
