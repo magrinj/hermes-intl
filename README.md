@@ -62,14 +62,15 @@ Pixel 8a, medians of 5 alternated runs on 2026-12-03:
 
 | | hermes-intl | FormatJS native |
 | --- | ---: | ---: |
-| APK, arm64-v8a | 34.2 MB | 54.3 MB |
-| `Intl` setup at startup | 4.5 ms | 49 ms |
-| Memory (PSS) at rest | 144 MB | 158 MB |
-| Memory (PSS) after the Bench run | 151 MB | 201 MB |
-| First `new RelativeTimeFormat("pl")` | 107 µs | 3,627 µs |
-| First `new Intl.Locale(...)` | 158 µs | 855 µs |
-| `PluralRules.select`, `RelativeTimeFormat.format` | 1.4 µs, 1.1 µs | 1.3 µs, 1.3 µs |
-| Default locale, phone set to French | `fr-FR` | `en` |
+| APK, arm64-v8a | **34.2 MB** | 54.3 MB |
+| `Intl` setup at startup | **4.5 ms** | 49 ms |
+| Memory (PSS) at rest | **144 MB** | 158 MB |
+| Memory (PSS) after the Bench run | **151 MB** | 201 MB |
+| First `new RelativeTimeFormat("pl")` | **107 µs** | 3,627 µs |
+| First `new Intl.Locale(...)` | **158 µs** | 855 µs |
+| `PluralRules.select` | 1.4 µs | **1.3 µs** |
+| `RelativeTimeFormat.format` | **1.1 µs** | 1.3 µs |
+| Default locale, phone set to French | **`fr-FR`** | `en` |
 
 Once warm, both are about as fast per call: hermes-intl is ahead on most constructors,
 `RelativeTimeFormat.format` and `selectRange`, FormatJS on `ListFormat`, `formatToParts` and
