@@ -29,6 +29,10 @@ module.exports = function (native, global) {
   var iteratorSym = Symbol.iterator;
   var toObject = Object;
   var trim = Function.prototype.call.bind(String.prototype.trim);
+  var isWellFormed = String.prototype.isWellFormed;
+  function wellFormed(s) {
+    return isWellFormed !== undefined && call(isWellFormed, s); // without it, the slow but exact path
+  }
   var DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
   var execDecimal = RegExp.prototype.exec.bind(DECIMAL);
   var call = Function.prototype.call.bind(Function.prototype.call);
@@ -687,7 +691,12 @@ module.exports = function (native, global) {
 
   var lfMethods = {
     format(list) {
-      var parts = listParts(lfOf(this, 'format'), stringList(list));
+      var s = lfOf(this, 'format');
+      var l = stringList(list);
+      var i = 0;
+      while (i < l.length && wellFormed(l[i])) i++;
+      if (i === l.length) return lfFormat(s.handle, l, false);
+      var parts = listParts(s, l);
       var out = '';
       for (var i = 0; i < parts.length; i++) out += parts[i].value;
       return out;
