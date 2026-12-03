@@ -928,8 +928,10 @@ impl NumberFormat {
         let shared = |segs: &[Seg], out: &mut Vec<Seg>| {
             out.extend(segs.iter().map(|s| (s.0 | parts::SHARED, s.1.clone())))
         };
-        // Outer patterns collapse, in the range's plural form; a middle affix only when it is
-        // the same on both sides and longer than one code point (ICU's UNUM_RANGE_COLLAPSE_AUTO).
+        // Outer patterns collapse, in the range's plural form. A middle affix only when it is the
+        // same on both sides, longer than one code point, and what it drops holds a currency or a
+        // percent sign: a collapsed "3 to 5 thousand" would also be the range from 3 to 5000 (as
+        // tmikov's plugin).
         let mut outer = a.outer.clone();
         if !a.outer[0].is_empty() || !a.outer[1].is_empty() {
             let c = match (x, y) {
@@ -941,8 +943,16 @@ impl NumberFormat {
             outer = self.outer(c)?.0;
         }
         let middle_len: usize = a.middle.iter().flatten().map(|s| s.1.chars().count()).sum();
-        let collapse_middle = a.middle == b.middle && middle_len > 1;
-        let repeat = (!collapse_middle && middle_len > 0) || a.exponent;
+        let always = |segs: &[Seg]| {
+            segs.iter()
+                .any(|s| matches!(s.0 & 31, parts::CURRENCY | parts::PERCENT_SIGN))
+        };
+        let collapse_middle = a.middle == b.middle
+            && middle_len > 1
+            && !a.exponent
+            && !b.exponent
+            && (always(&a.middle[1]) || always(&b.middle[0]));
+        let repeat = (!collapse_middle && middle_len > 0) || a.exponent || b.exponent;
         let mut out = Vec::new();
         shared(&outer[0], &mut out);
         if collapse_middle {
@@ -1406,7 +1416,8 @@ mod tests {
                 "1000",
                 "5000"
             ),
-            "1–5 thousand"
+            // Not ICU's collapsed form, which is also the range from 1 to 5000.
+            "1 thousand – 5 thousand"
         );
         assert_eq!(
             range(
