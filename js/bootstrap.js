@@ -52,17 +52,55 @@ module.exports = function (native, global) {
   var isRegion = tester(/^([a-z]{2}|[0-9]{3})$/i);
   var isVariant = tester(/^([a-z0-9]{5,8}|[0-9][a-z0-9]{3})$/i);
 
-  var canonicalize = native.canonicalize;
-  var lookup = native.lookup;
+  var MapCtor = Map;
+  var mapGet = Function.prototype.call.bind(Map.prototype.get);
+  var mapSet = Function.prototype.call.bind(Map.prototype.set);
+  var mapClear = Function.prototype.call.bind(Map.prototype.clear);
+  var NONE = {};
+
+  // A small cache, emptied when full: a JSI call costs about 20 times a Map read.
+  function newCache() {
+    return { map: new MapCtor(), size: 0 };
+  }
+  function cacheGet(c, key) {
+    return mapGet(c.map, key);
+  }
+  function cachePut(c, key, value) {
+    if (c.size === 64) {
+      mapClear(c.map);
+      c.size = 0;
+    }
+    mapSet(c.map, key, value);
+    c.size++;
+    return value;
+  }
+
+  // A native function of one string, deterministic.
+  function memo(fn) {
+    var c = newCache();
+    return function (key) {
+      if (typeof key !== 'string' || key.length > 128) return fn(key);
+      var v = cacheGet(c, key);
+      if (v === undefined) {
+        v = fn(key);
+        cachePut(c, key, v === undefined ? NONE : v);
+        return v;
+      }
+      return v === NONE ? undefined : v;
+    };
+  }
+
+  var canonicalize = memo(native.canonicalize);
+  var lookup = memo(native.lookup);
   var defaultLocale = native.defaultLocale;
   var prNew = native.prNew;
   var prSelect = native.prSelect;
   var prSelectRange = native.prSelectRange;
   var prCategories = native.prCategories;
   var numberingSystemSupported = native.numberingSystemSupported;
-  var localeNumberingSystem = native.localeNumberingSystem;
-  var localeMaximize = native.localeMaximize;
-  var localeMinimize = native.localeMinimize;
+  var localeNumberingSystem = memo(native.localeNumberingSystem);
+  var localeMaximize = memo(native.localeMaximize);
+  var localeMinimize = memo(native.localeMinimize);
   var localeDirection = native.localeDirection;
   var localeWeekInfo = native.localeWeekInfo;
   var regionTimeZones = native.regionTimeZones;
@@ -213,6 +251,11 @@ module.exports = function (native, global) {
   function canonicalizeLocaleList(locales) {
     var seen = [];
     if (locales === undefined) return seen;
+    if (typeof locales === 'string') {
+      var one = canonicalize(locales);
+      if (one === undefined) throw new RangeError('Incorrect locale information provided');
+      return [one];
+    }
     var O;
     if (typeof locales === 'string' || localeTagOf(locales) !== undefined) {
       O = [locales];
@@ -240,6 +283,7 @@ module.exports = function (native, global) {
 
   // The "-u-…" sequence of a canonical tag, or '' (UnicodeExtensionComponents input).
   function unicodeExtension(tag) {
+    if (stringIndexOf(tag, '-u-') < 0) return '';
     var subtags = split(tag, '-');
     for (var i = 1; i < subtags.length; i++) {
       if (subtags[i] === 'x') return '';
