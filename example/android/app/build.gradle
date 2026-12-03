@@ -4,8 +4,9 @@ apply plugin: "com.facebook.react"
 
 react {
     autolinkLibrariesWithApp()
-    // Two installable builds of the same app: ./gradlew assembleRelease [-Pformatjs]
-    entryFile = file(project.hasProperty("formatjs") ? "../../index.formatjs.js" : "../../index.js")
+    // Three installable builds of the same app: ./gradlew assembleRelease [-Pformatjs | -Pfjsnative]
+    entryFile = file(project.hasProperty("formatjs") ? "../../index.formatjs.js"
+        : project.hasProperty("fjsnative") ? "../../index.fjsnative.js" : "../../index.js")
 }
 
 android {
@@ -15,8 +16,10 @@ android {
 
     namespace "com.intldemo"
     defaultConfig {
-        applicationId project.hasProperty("formatjs") ? "com.intldemo.formatjs" : "com.intldemo"
-        resValue "string", "app_name", project.hasProperty("formatjs") ? "Intl · FormatJS" : "Intl · hermes-intl"
+        applicationId project.hasProperty("formatjs") ? "com.intldemo.formatjs"
+            : project.hasProperty("fjsnative") ? "com.intldemo.fjsnative" : "com.intldemo"
+        resValue "string", "app_name", project.hasProperty("formatjs") ? "Intl · FormatJS"
+            : project.hasProperty("fjsnative") ? "Intl · FormatJS native" : "Intl · hermes-intl"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

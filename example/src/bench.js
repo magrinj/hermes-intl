@@ -1,6 +1,7 @@
 // The shared suite and corpus from ../../bench, same code as the host run: the corpus hash must match.
 require('../../bench/suite.js');
 require('../../bench/corpus.js');
+require('../../bench/overlap.js');
 
 export function runBench() {
   const rows = [
@@ -9,6 +10,7 @@ export function runBench() {
     ['default locale', new Intl.RelativeTimeFormat().resolvedOptions().locale],
   ];
   rows.push(...global.hermesIntlBench(() => performance.now()));
+  for (const [k, v] of global.hermesIntlOverlap(() => performance.now())) rows.push(['overlap: ' + k, v]);
   try {
     const lines = global.hermesIntlCorpus();
     rows.push(['corpus', lines.length + ' lines, hash ' + global.hermesIntlHash(lines)]);
