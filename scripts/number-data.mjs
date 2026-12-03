@@ -122,6 +122,14 @@ for (const tag of locales) {
     return sep('decimal') || sep('group') ? [[c, sep('decimal'), sep('group')].join('\u001f')] : [];
   });
   row.push(intern(own.join('\u001e')));
+  // The percent pattern's group sizes ("3,3"), where they are not the decimal pattern's: ICU groups
+  // percents by their own pattern (mr "#,##0%" against "#,##,##0.###").
+  const pattern = (kind) => resolve(name, (t) => (numbers(t)[`${kind}Formats-numberSystem-${nu}`] ?? numbers(t)[`${kind}Formats-numberSystem-latn`])?.standard);
+  const groups = (p) => {
+    const g = (p ?? '').split(';')[0].replace(/'[^']*'/g, '').match(/[#0@,]+/)?.[0].split(',') ?? [];
+    return g.length < 2 ? '0,0' : `${g.at(-1).length},${g.at(g.length > 2 ? -2 : -1).length}`;
+  };
+  row.push(intern(groups(pattern('percent')) === groups(pattern('decimal')) ? undefined : groups(pattern('percent'))));
   for (const unit of UNITS) {
     for (const w of WIDTHS) {
       const field = (key) => resolve(name, (t) => {
@@ -178,7 +186,8 @@ pub static SETS: [[u16; 8]; ${sets.length}] = [${sets.map((r) => `[${r.join(',')
 // Per row: nan, exponential, the approximately and range patterns, the compound "per" pattern long,
 // short and narrow, the numbering system symbols (nu, percent, currency decimal and group, joined
 // by U+1F, entries by U+1E), the codes used as symbol and as narrow symbol, the currencies with
-// their own decimal and group (joined the same way), then a SETS index per unit and width (long,
+// their own decimal and group (joined the same way), the percent pattern's group sizes where they
+// differ from the decimal one's, then a SETS index per unit and width (long,
 // short, narrow).
 pub static ROWS: [[u16; ${rows[0].length}]; ${rows.length}] = [${rows.map((r) => `[${r.join(',')}]`).join(',')}];
 `;
