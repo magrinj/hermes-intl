@@ -1319,6 +1319,7 @@ module.exports = function (native, global) {
 
   var setLocaleSlots = WeakMap.prototype.set.bind(localeSlots);
   var localeOf = slotsOf(getLocaleSlots, 'Locale');
+  var localeRecords = newCache();
   var LOCALE_KEYS = ['ca', 'co', 'fw', 'hc', 'kf', 'kn', 'nu'];
   var WEEKDAYS = { 0: 'sun', 1: 'mon', 2: 'tue', 3: 'wed', 4: 'thu', 5: 'fri', 6: 'sat', 7: 'sun' };
   var WEEKDAY_NUMBERS = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 7 };
@@ -1430,15 +1431,21 @@ module.exports = function (native, global) {
     options = coerceOptionsToObject(options);
     var canonical = canonicalize(tag);
     if (canonical === undefined) throw new RangeError('Incorrect locale information provided');
-    var s = create(null);
     // Fast path, same result: no options means no option reads and no keywords to merge, and
     // UpdateLanguageId and MakeLocaleRecord return a canonical tag without -u- unchanged.
+    // Its record only fills in values derived from the tag, so instances share it.
     if (arguments[1] === undefined && unicodeExtension(canonical) === '') {
-      s.locale = canonical;
-      s.numeric = false;
-      setLocaleSlots(self, s);
+      var shared = cacheGet(localeRecords, canonical);
+      if (shared === undefined) {
+        shared = create(null);
+        shared.locale = canonical;
+        shared.numeric = false;
+        cachePut(localeRecords, canonical, shared);
+      }
+      setLocaleSlots(self, shared);
       return;
     }
+    var s = create(null);
     tag = updateLanguageId(canonical, options);
     var opt = create(null);
     opt.ca = getOptionAny(options, 'calendar');
