@@ -89,6 +89,8 @@ pub struct NumberFormat {
     // For the exponent digits.
     plain: DecimalFormatter,
     symbols: DataPayload<DecimalSymbolsV1>,
+    /// The exponential symbol of the numbering system in use.
+    exponential: &'static str,
     row: Row,
 }
 
@@ -193,30 +195,33 @@ pub fn digits(nu: &str) -> Option<[char; 10]> {
 }
 
 /// The fields after `key` in the entry of `row[column]` starting with it.
-fn entry(row: Row, column: usize, key: &str) -> Option<[&'static str; 3]> {
+fn entry(row: Row, column: usize, key: &str) -> Option<[&'static str; 4]> {
     let entry = text(row[column])?
         .split('\u{1e}')
         .find(|e| e.split('\u{1f}').next() == Some(key))?;
     let mut f = entry.split('\u{1f}').skip(1);
-    Some([
-        f.next().unwrap_or(""),
-        f.next().unwrap_or(""),
-        f.next().unwrap_or(""),
-    ])
+    Some([(); 4].map(|_| f.next().unwrap_or("")))
 }
 
-/// The percent sign, currency decimal and currency group of `row` for numbering system `nu`, the
-/// last two empty when the plain separators apply.
-fn system(row: Row, nu: &str) -> Option<[&'static str; 3]> {
+/// The percent sign, currency decimal, currency group and exponential of `row` for numbering
+/// system `nu`, the currency ones empty when the plain separators apply.
+fn system(row: Row, nu: &str) -> Option<[&'static str; 4]> {
     entry(row, SYSTEMS, nu)
 }
 
 /// Root's symbols for the numbering systems it has its own for (CLDR root.xml): decimal, group,
-/// minus, plus, percent.
-fn root_symbols(nu: &str) -> Option<[&'static str; 5]> {
+/// minus, plus, percent, exponential.
+fn root_symbols(nu: &str) -> Option<[&'static str; 6]> {
     match nu {
-        "arab" => Some(["٫", "٬", "\u{61c}-", "\u{61c}+", "٪\u{61c}"]),
-        "arabext" => Some(["٫", "٬", "\u{200e}-\u{200e}", "\u{200e}+\u{200e}", "٪"]),
+        "arab" => Some(["٫", "٬", "\u{61c}-", "\u{61c}+", "٪\u{61c}", "اس"]),
+        "arabext" => Some([
+            "٫",
+            "٬",
+            "\u{200e}-\u{200e}",
+            "\u{200e}+\u{200e}",
+            "٪",
+            "×۱۰^",
+        ]),
         _ => None,
     }
 }
@@ -450,7 +455,7 @@ impl NumberFormat {
             None => (default, None),
             Some(nu) => match (by_system(nu), root_symbols(nu)) {
                 (Some(s), _) => (s, Some(nu)),
-                (None, Some([decimal, group, minus, plus, _])) => {
+                (None, Some([decimal, group, minus, plus, ..])) => {
                     let g = default.get().grouping_sizes.min_grouping;
                     (
                         symbols_with(default.get(), decimal, group, Some((minus, plus)), g, None),
@@ -462,16 +467,21 @@ impl NumberFormat {
         };
         let symbols_nu = symbols_nu.unwrap_or(symbols.get().numsys()).to_owned();
         let digits = digits(nu.as_deref().unwrap_or(&symbols_nu)).unwrap_or(['0'; 10]);
-        let [percent, mut currency_decimal, mut currency_group] =
-            system(row, &symbols_nu).unwrap_or(["", "", ""]);
+        let [percent, mut currency_decimal, mut currency_group, exponential] =
+            system(row, &symbols_nu).unwrap_or(["", "", "", ""]);
         let code = core::str::from_utf8(&o.currency).ok()?;
-        if let Some([d, g, _]) = entry(row, CURRENCY_SEPARATORS, code) {
+        if let Some([d, g, ..]) = entry(row, CURRENCY_SEPARATORS, code) {
             (currency_decimal, currency_group) = (d, g);
         }
         let percent = match (percent, root_symbols(&symbols_nu)) {
             ("", Some(r)) => r[4],
             ("", None) => system(row, "latn").map_or("%", |s| s[0]),
             (p, _) => p,
+        };
+        let exponential = match (exponential, root_symbols(&symbols_nu)) {
+            ("", Some(r)) => r[5],
+            ("", None) => text(row[EXPONENTIAL]).unwrap_or("E"),
+            (e, _) => e,
         };
         let currency = o.style == 2;
         // ICU formats the short and narrow percent unit with the percent style's pattern.
@@ -593,6 +603,7 @@ impl NumberFormat {
             decimal,
             plain,
             symbols,
+            exponential,
             row,
         })
     }
@@ -671,10 +682,8 @@ impl NumberFormat {
                     1 | 2 => {
                         l.inner = digits;
                         l.exponent = true;
-                        l.inner.push((
-                            parts::EXPONENT_SEPARATOR,
-                            text(self.row[EXPONENTIAL]).unwrap_or("E").to_owned(),
-                        ));
+                        l.inner
+                            .push((parts::EXPONENT_SEPARATOR, self.exponential.to_owned()));
                         if exp < 0 {
                             let minus = self.symbols.get().strings.minus_sign_prefix();
                             sign_parts(minus, parts::EXPONENT_MINUS_SIGN, &mut l.inner);

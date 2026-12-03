@@ -100,12 +100,13 @@ for (const tag of locales) {
   const misc = (key) => resolve(name, (t) => (numbers(t)[`miscPatterns-numberSystem-${nu}`] ?? numbers(t)['miscPatterns-numberSystem-latn'])?.[key]);
   const row = [intern(symbol('nan')), intern(symbol('exponential')), intern(symbol('approximatelySign')), intern(misc('range'))];
   for (const w of WIDTHS) row.push(intern(resolve(name, (t) => units(t)[w]?.per?.compoundUnitPattern)));
-  // Per numbering system with symbols here: percent sign, currency decimal and group ("" if none).
+  // Per numbering system with symbols here: percent sign, currency decimal and group ("" if none),
+  // exponential.
   const systemsHere = new Set(chain(name).filter((t) => t !== 'und').flatMap((t) => Object.keys(numbers(t)).filter((k) => k.startsWith('symbols-numberSystem-')).map((k) => k.slice(21))));
   systemsHere.add('latn');
   row.push(intern([...systemsHere].sort().map((s) => {
     const sym = (key) => resolve(name, (t) => numbers(t)[`symbols-numberSystem-${s}`]?.[key]) ?? '';
-    return [s, sym('percentSign'), sym('currencyDecimal'), sym('currencyGroup')].join('\u001f');
+    return [s, sym('percentSign'), sym('currencyDecimal'), sym('currencyGroup'), sym('exponential')].join('\u001f');
   }).join('\u001e')));
   // Currencies whose symbol here is their code, where an ancestor has another (ICU4X then returns
   // the ancestor's): short, then narrow.
@@ -184,7 +185,7 @@ pub static TAG_ROWS: [u16; ${table.length}] = [${table.map((t) => t[1]).join(','
 // the display name.
 pub static SETS: [[u16; 8]; ${sets.length}] = [${sets.map((r) => `[${r.join(',')}]`).join(',')}];
 // Per row: nan, exponential, the approximately and range patterns, the compound "per" pattern long,
-// short and narrow, the numbering system symbols (nu, percent, currency decimal and group, joined
+// short and narrow, the numbering system symbols (nu, percent, currency decimal and group, exponential, joined
 // by U+1F, entries by U+1E), the codes used as symbol and as narrow symbol, the currencies with
 // their own decimal and group (joined the same way), the percent pattern's group sizes where they
 // differ from the decimal one's, then a SETS index per unit and width (long,
