@@ -1,7 +1,7 @@
 # Benchmarks
 
-hermes-intl against the FormatJS polyfills an app ships today, on the same Hermes, in the same
-app. React Native 0.87.1, New Architecture, Hermes 250829098.0.17, release builds (Hermes
+hermes-intl against the FormatJS polyfills an app ships today and, since 2026-12, FormatJS's
+native Intl, on the same Hermes, in the same app. React Native 0.87.1, New Architecture, Hermes 250829098.0.17, release builds (Hermes
 bytecode), locales en fr de pl ar.
 
 <picture>
@@ -14,7 +14,106 @@ bytecode), locales en fr de pl ar.
   <img alt="Per-call speedup over FormatJS on a Pixel 8a" src="../.github/assets/chart-speedup-light.svg" width="100%">
 </picture>
 
-## Pixel 8a
+## Pixel 8a, against FormatJS's native Intl
+
+Android 16, 2026-12-03, hermes-intl at `3a080e8` (0.4.0 and the NumberFormat, caching and
+conformance changes after it). Three release builds of the [example app](../example/), arm64-v8a:
+hermes-intl, the FormatJS polyfills and FormatJS's native
+[`@formatjs/react-native-hermes-intl`](https://formatjs.github.io/docs/guides/hermes-intl) 0.3.1
+(SDK 2.2.1). 5 rounds, the three builds alternated, the phone charging and cooled down to
+thermal status 0 before each run ([pixel.sh](pixel.sh)). Medians.
+
+### Startup, memory, size
+
+| | hermes-intl | FormatJS native | FormatJS polyfills |
+| --- | ---: | ---: | ---: |
+| APK | 34.2 MB | 54.3 MB | 34.5 MB |
+| Native library | 11.1 MB | 31.3 MB | |
+| `Intl` setup at startup | 4.5 ms | 49 ms | 24 ms |
+| Cold start to first frame, `am start -W` | 166 ms | 159 ms | 146 ms |
+| Memory (PSS) at rest | 144 MB | 158 MB | 145 MB |
+| Memory (PSS) after the Bench run | 151 MB | 201 MB | 160 MB |
+| Default locale, phone set to French | `fr-FR` | `en` | `en` |
+
+FormatJS's native library is linked into `libappmodules.so` (31.6 MB, against 0.3 MB without it).
+The polyfills build also carries hermes-intl's native library, unused, as autolinking adds it to
+every build. Android reports its first frame before the JS screen, so the cold start does not see
+the setup.
+
+### Per call
+
+The **Bench** button ([suite.js](suite.js)); a "first" row is a single call, the others an average.
+
+| Call | hermes-intl | FormatJS native | FormatJS polyfills |
+| --- | ---: | ---: | ---: |
+| PluralRules first new("pl") | 236 µs | 240 µs | 493 µs |
+| PluralRules new("pl") | 34.5 µs | 23.3 µs | 187 µs |
+| PluralRules select(integer) | 1.38 µs | 1.33 µs | 260 µs |
+| PluralRules select(decimal) | 1.15 µs | 1.83 µs | 309 µs |
+| PluralRules selectRange | 1.49 µs | 2.22 µs | 524 µs |
+| RelativeTimeFormat first new("pl") | 107 µs | 3,627 µs | 3,460 µs |
+| RelativeTimeFormat new("pl") | 1.85 µs | 6.40 µs | 103 µs |
+| RelativeTimeFormat first format | 35.7 µs | 32.4 µs | 639 µs |
+| RelativeTimeFormat format | 1.06 µs | 1.28 µs | 292 µs |
+| RelativeTimeFormat formatToParts | 3.84 µs | 2.85 µs | 291 µs |
+| ListFormat first new("pl") | 24.3 µs | 141 µs | 482 µs |
+| ListFormat new("pl") | 1.82 µs | 2.16 µs | 97.6 µs |
+| ListFormat format(3 items) | 1.72 µs | 0.77 µs | 6.36 µs |
+| ListFormat formatToParts(3 items) | 5.62 µs | 4.13 µs | 6.95 µs |
+| Locale first new("pl-PL-u-ca-gregory") | 158 µs | 855 µs | 11,395 µs |
+| Locale new(tag) | 19.4 µs | 0.51 µs | 139 µs |
+| Locale maximize() | 0.75 µs | 0.47 µs | 63.9 µs |
+
+### FormatJS's benchmark
+
+The 33 cases FormatJS publishes to compare with hermes-intl, unchanged ([overlap.js](overlap.js)),
+run on the phone. Median time per call, µs, English.
+
+| Case | hermes-intl | FormatJS native | FormatJS polyfills |
+| --- | ---: | ---: | ---: |
+| `getCanonicalLocales` | 0.16 | 0.22 | 7.63 |
+| `Locale.maximize` | 0.88 | 0.48 | 61.5 |
+| `PluralRules.select` | 0.59 | 0.60 | 233 |
+| `PluralRules.select(decimal)` | 0.60 | 0.79 | 250 |
+| `PluralRules.select(string)` | 1.93 | 1.12 | 248 |
+| `PluralRules.select(ordinal)` | 0.60 | 0.61 | 234 |
+| `PluralRules.select(ru)` | 0.63 | 0.63 | 236 |
+| `PluralRules.selectRange` | 1.12 | 1.96 | 461 |
+| `ListFormat.format` | 1.81 | 0.84 | 6.47 |
+| `ListFormat.formatToParts` | 6.12 | 4.59 | 7.00 |
+| `RelativeTimeFormat.format` | 0.91 | 1.24 | 251 |
+| `RelativeTimeFormat.formatToParts` | 3.25 | 2.61 | 247 |
+| `RelativeTimeFormat.format(decimal)` | 0.97 | 1.36 | 305 |
+| `RelativeTimeFormat.format(auto)` | 0.75 | 0.71 | 1.36 |
+| `Locale.new` | 0.69 | 0.55 | 39.3 |
+| `Locale.new(options)` | 6.25 | 3.09 | 44.2 |
+| `Locale.new(zh-HK)` | 0.72 | 0.56 | 46.1 |
+| `Locale.new.language` | 0.87 | 0.86 | 39.6 |
+| `Locale.new.toString` | 0.80 | 0.73 | 37.0 |
+| `Locale.language` | 0.13 | 0.25 | 1.11 |
+| `Locale.new(Locale)` | 0.72 | 0.75 | 36.0 |
+| `Locale.new(diverse)` | 2.27 | 2.25 | 89.3 |
+| `Locale.new(long)` | 3.78 | 2.54 | 260 |
+| `PluralRules.new` | 3.26 | 2.98 | 75.0 |
+| `PluralRules.new(options)` | 3.51 | 6.30 | 66.4 |
+| `ListFormat.new` | 1.55 | 2.67 | 62.1 |
+| `ListFormat.new(default)` | 1.23 | 1.75 | 58.2 |
+| `ListFormat.new(array)` | 2.05 | 3.97 | 60.5 |
+| `ListFormat.new(options)` | 1.44 | 5.31 | 63.2 |
+| `ListFormat.new(fallback)` | 1.50 | 3.88 | 249 |
+| `ListFormat.new(unsupported)` | 1.43 | 3.89 | 163 |
+| `RelativeTimeFormat.new` | 1.89 | 7.13 | 68.4 |
+| `RelativeTimeFormat.new(fallback)` | 1.92 | 8.85 | 262 |
+
+### Correctness
+
+The corpus gives `713fb2ce` with hermes-intl, as on iOS and the test host. FormatJS's native Intl
+gives `4a3813b4`, its polyfills `527cd73b`. For `Intl.NumberFormat`, 5,702 outputs (20 locales,
+19 option sets, 13 values) match V8 (Node 22) in 5,565 cases with hermes-intl and 3,733 with
+Hermes's own Android `NumberFormat`, which it replaces. The rest are CLDR 48 data and cases where V8
+is wrong or ambiguous.
+
+## Pixel 8a, against the FormatJS polyfills
 
 Android 16, 60 Hz, 2026-09-30. The [example app](../example/) built twice (hermes-intl and
 FormatJS), runs alternated. Battery held at 80 % (not charging), phone cooled down first:
@@ -127,6 +226,8 @@ forced to its peak refresh rate in both builds; at the default rate it gave 80 m
 - Per call and corpus: the **Bench** button in the example app, or on the macOS host
   `host/build/hi-host bench/suite.js bench/bench.js` (see [CONTRIBUTING.md](../.github/CONTRIBUTING.md)).
 - Interactions: the example app's buttons (open screen, EN/FR/PL, ▶ search, auto-scroll, stress).
+- Cold start, memory and the Bench rows of the three builds in one go: `bench/pixel.sh <out dir> [rounds]`
+  with `example/dist/{hermes-intl,formatjs,fjsnative}.apk` (see [example/](../example/)).
 - Cold start: `adb shell am start -W -n com.intldemo/.MainActivity` after `am force-stop`.
 - Memory: `adb shell dumpsys meminfo com.intldemo`, TOTAL PSS.
 - Flashlight: `cd bench && bun install`, then `node flashlight.js <startup|scroll|usage> <bundle id>`
@@ -226,7 +327,7 @@ Node 22 (ICU 77, CLDR 47) on the same corpus:
 | --- | --- |
 | npm tarball | 31.6 MB packed, 65.8 MB unpacked, 32 files |
 | Locales | ICU4X recommended set, 514 ([list](../rust/locales/recommended.txt)) |
-| Native size | Android 8.77 MB arm64-v8a, 7.99 MB armeabi-v7a, 8.84 MB x86_64, 8.23 MB x86; iOS 10.59 MB device |
+| Native size | Android 11.13 MB arm64-v8a, 10.33 MB armeabi-v7a, 11.20 MB x86_64, 10.58 MB x86; iOS 10.59 MB device |
 | Native size, 5 locales | Android 3.50 MB arm64-v8a, 3.31 MB armeabi-v7a; iOS 4.17 MB |
 | JS shell | 73 KB source, 66 KB bytecode |
 | Tested | React Native 0.87.1 and Expo SDK 57 (React Native 0.86.3, `expo prebuild`), Android and iOS release builds, debug with Metro reloads |
