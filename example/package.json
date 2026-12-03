@@ -16,6 +16,7 @@
     "@formatjs/intl-locale": "^5.3.12",
     "@formatjs/intl-pluralrules": "^6.3.15",
     "@formatjs/intl-relativetimeformat": "^12.3.15",
+    "@formatjs/react-native-hermes-intl": "0.3.1",
     "@legendapp/list": "^3.4.0",
     "i18next": "^26.4.2",
     "react": "19.2.3",
