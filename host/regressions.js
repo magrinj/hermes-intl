@@ -26,4 +26,8 @@ check(new Intl.NumberFormat('tr', percent).format(-1), '-%1', 'tr percent unit')
 check(new Intl.NumberFormat('de', percent).formatToParts(1)[2].type, 'unit', 'percent unit part');
 var negZero = new Intl.PluralRules('en', { minimumFractionDigits: -0 }).resolvedOptions().minimumFractionDigits;
 check(Object.is(negZero, 0), true, '-0 digit option');
+String.prototype[Symbol.split] = function () { return []; };
+var nu = new Intl.RelativeTimeFormat('en-u-nu-arab').resolvedOptions().numberingSystem;
+delete String.prototype[Symbol.split];
+check(nu, 'arab', 'patched Symbol.split');
 print('regressions: ok');

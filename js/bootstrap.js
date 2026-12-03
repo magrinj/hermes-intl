@@ -35,7 +35,6 @@ module.exports = function (native, global) {
   var charCodeAt = Function.prototype.call.bind(String.prototype.charCodeAt);
   var stringIndexOf = Function.prototype.call.bind(String.prototype.indexOf);
   var slice = Function.prototype.call.bind(String.prototype.slice);
-  var split = Function.prototype.call.bind(String.prototype.split);
   var toLowerCase = Function.prototype.call.bind(String.prototype.toLowerCase);
   var join = Function.prototype.call.bind(Array.prototype.join);
   var arraySlice = Function.prototype.call.bind(Array.prototype.slice);
@@ -121,6 +120,18 @@ module.exports = function (native, global) {
 
   function append(list, v) {
     dataProp(list, list.length, v);
+  }
+
+  // String.prototype.split looks up Symbol.split even for a string separator.
+  function split(s, sep) {
+    var out = [];
+    var from = 0;
+    for (var at = stringIndexOf(s, sep); at >= 0; at = stringIndexOf(s, sep, from)) {
+      append(out, slice(s, from, at));
+      from = at + sep.length;
+    }
+    append(out, slice(s, from));
+    return out;
   }
 
   function isObject(v) {
