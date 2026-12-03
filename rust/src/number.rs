@@ -1,5 +1,5 @@
-//! Intl.NumberFormat core (§16), for Hermes builds whose own NumberFormat has no formatToParts
-//! (Apple platforms, where it also ignores compact notation, signDisplay and -u-nu-). The JS shell
+//! Intl.NumberFormat core (§16), for Hermes builds whose own NumberFormat lacks formatToParts or
+//! the range methods (Apple and Android, or no Intl at all). The JS shell
 //! resolves the options; FormatNumericToString and ComputeExponent are plural.rs's.
 
 use crate::number_data as data;

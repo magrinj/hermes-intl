@@ -67,7 +67,7 @@ HiRelativeTimeFormat *hi_rtf_new(const char *locale, size_t len, uint8_t style, 
 void hi_rtf_free(HiRelativeTimeFormat *f);
 HiStr hi_rtf_format(const HiRelativeTimeFormat *f, double value, uint8_t unit, bool packed);
 
-// Intl.NumberFormat, built on Apple platforms only. hi_nf_format_range: x and y not NaN; packed
+// Intl.NumberFormat, built on Apple platforms and Android. hi_nf_format_range: x and y not NaN; packed
 // parts carry their source in bits 5 and 6.
 typedef struct HiNumberFormat HiNumberFormat;
 typedef struct {
