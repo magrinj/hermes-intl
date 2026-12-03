@@ -996,11 +996,17 @@ module.exports = function (native, global) {
     }.format;
     defineProperty(formatGetter, 'name', { value: 'get format' });
     defineProperty(NumberFormat.prototype, 'format', { get: formatGetter, enumerable: false, configurable: true });
+    // Without arguments, nothing is read from the caller: one formatter serves every call.
+    var defaultHandle;
+    var toLocaleStringFormat = function (locales, options) {
+      if (locales !== undefined || options !== undefined) return initNumberFormat(locales, options).handle;
+      return defaultHandle || (defaultHandle = initNumberFormat(undefined, undefined).handle);
+    };
     var numberValueOf = Number.prototype.valueOf;
     hidden(Number.prototype, 'toLocaleString', {
       toLocaleString() {
         var x = call(numberValueOf, this);
-        return nfFormat(initNumberFormat(arguments[0], arguments[1]).handle, x, false);
+        return nfFormat(toLocaleStringFormat(arguments[0], arguments[1]), x, false);
       },
     }.toLocaleString, true);
     if (typeof BigInt === 'function') {
@@ -1008,7 +1014,7 @@ module.exports = function (native, global) {
       hidden(BigInt.prototype, 'toLocaleString', {
         toLocaleString() {
           var x = call(bigintValueOf, this);
-          return nfFormat(initNumberFormat(arguments[0], arguments[1]).handle, '' + x, false);
+          return nfFormat(toLocaleStringFormat(arguments[0], arguments[1]), '' + x, false);
         },
       }.toLocaleString, true);
     }
