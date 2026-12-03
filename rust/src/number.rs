@@ -768,6 +768,11 @@ impl NumberFormat {
                         e.get_negative_accounting(letters.0, letters.1)
                     }
                     Some(Sign::Negative) => e.get_negative(letters.0, letters.1),
+                    // A plus sign takes the minus sign's place in the negative pattern, as in ICU:
+                    // inside the pattern's bidi marks ("\u{200f}\u{200e}+3.00 €" in ar).
+                    Some(Sign::Positive) if !self.o.accounting => {
+                        e.get_negative(letters.0, letters.1)
+                    }
                     _ => None,
                 };
                 let pattern = negative_pattern.unwrap_or_else(|| {
@@ -781,13 +786,19 @@ impl NumberFormat {
                     .interpolate((ARG0, ARG1))
                     .write_to_string()
                     .into_owned();
-                let minus = self.symbols.get().strings.minus_sign_prefix().to_owned();
+                let strings = &self.symbols.get().strings;
+                let minus = strings.minus_sign_prefix().to_owned();
+                let (shown, kind) = if sign == Some(Sign::Positive) {
+                    (strings.plus_sign_prefix().to_owned(), parts::PLUS_SIGN)
+                } else {
+                    (minus.clone(), parts::MINUS_SIGN)
+                };
                 self.wrap_middle(&mut l, &rendered, |piece, out| match piece {
                     Piece::Arg(_) => out.push((parts::CURRENCY, currency.clone())),
                     Piece::Text(t) => match t.find(minus.as_str()).filter(|_| !minus.is_empty()) {
                         Some(at) => {
                             affix(&t[..at], parts::LITERAL, out);
-                            sign_parts(&minus, parts::MINUS_SIGN, out);
+                            sign_parts(&shown, kind, out);
                             affix(&t[at + minus.len()..], parts::LITERAL, out);
                         }
                         None => affix(t, parts::LITERAL, out),
