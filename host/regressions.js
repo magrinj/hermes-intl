@@ -39,4 +39,13 @@ try {
 }
 delete Object.prototype.return;
 check(closed, 1, 'list iterator closed');
+var categories = new Intl.PluralRules('en').resolvedOptions().pluralCategories;
+categories.push('zero');
+check(new Intl.PluralRules('en').resolvedOptions().pluralCategories.length, 2, 'shared plural categories');
+['en', 'fr', 'de', 'es', 'it', 'pt', 'ja', 'zh'].forEach(function (locale) {
+  ['long', 'short', 'narrow'].forEach(function (style) {
+    ['conjunction', 'disjunction', 'unit'].forEach(function (type) { new Intl.ListFormat(locale, { style: style, type: type }); });
+  });
+});
+check(new Intl.ListFormat('en', { type: 'disjunction' }).format(['a', 'b']), 'a or b', 'list handle cache');
 print('regressions: ok');

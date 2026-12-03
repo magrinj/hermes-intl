@@ -524,6 +524,7 @@ module.exports = function (native, global) {
   }
 
   var pluralSlots = new WeakMap();
+  var pluralHandles = newCache();
   var getPluralSlots = WeakMap.prototype.get.bind(pluralSlots);
   var setPluralSlots = WeakMap.prototype.set.bind(pluralSlots);
 
@@ -542,23 +543,28 @@ module.exports = function (native, global) {
     var compactDisplay = getOption(options, 'compactDisplay', ['short', 'long'], 'short');
     if (s.notation === 'compact') s.compactDisplay = compactDisplay;
     setDigitOptions(s, options, 0, 3, s.notation);
-    s.handle = prNew(
-      s.locale,
-      s.type === 'ordinal',
-      indexOf(NOTATIONS, s.notation),
-      compactDisplay === 'long',
-      s.minimumFractionDigits === undefined ? 0 : s.minimumFractionDigits,
-      s.maximumFractionDigits === undefined ? 3 : s.maximumFractionDigits,
-      s.minimumSignificantDigits === undefined ? 1 : s.minimumSignificantDigits,
-      s.maximumSignificantDigits === undefined ? 21 : s.maximumSignificantDigits,
-      s.roundingType,
-      s.roundingIncrement,
-      indexOf(ROUNDING_MODES, s.roundingMode),
-      s.trailingZeroDisplay === 'stripIfInteger'
-    );
-    var mask = prCategories(s.handle);
-    s.pluralCategories = [];
-    for (var c = 0; c < 6; c++) if (mask & (1 << c)) append(s.pluralCategories, CATEGORIES[c]);
+    var ordinal = s.type === 'ordinal';
+    var notation = indexOf(NOTATIONS, s.notation);
+    var longCompact = compactDisplay === 'long';
+    var mnfd = s.minimumFractionDigits === undefined ? 0 : s.minimumFractionDigits;
+    var mxfd = s.maximumFractionDigits === undefined ? 3 : s.maximumFractionDigits;
+    var mnsd = s.minimumSignificantDigits === undefined ? 1 : s.minimumSignificantDigits;
+    var mxsd = s.maximumSignificantDigits === undefined ? 21 : s.maximumSignificantDigits;
+    var mode = indexOf(ROUNDING_MODES, s.roundingMode);
+    var strip = s.trailingZeroDisplay === 'stripIfInteger';
+    var key = s.locale + ' ' + ordinal + ' ' + notation + ' ' + longCompact + ' ' + mnfd + ' ' + mxfd + ' ' + mnsd +
+      ' ' + mxsd + ' ' + s.roundingType + ' ' + s.roundingIncrement + ' ' + mode + ' ' + strip;
+    var shared = cacheGet(pluralHandles, key);
+    if (shared === undefined) {
+      var handle = prNew(s.locale, ordinal, notation, longCompact, mnfd, mxfd, mnsd, mxsd, s.roundingType,
+        s.roundingIncrement, mode, strip);
+      var mask = prCategories(handle);
+      var categories = [];
+      for (var c = 0; c < 6; c++) if (mask & (1 << c)) append(categories, CATEGORIES[c]);
+      shared = cachePut(pluralHandles, key, { handle: handle, categories: categories });
+    }
+    s.handle = shared.handle;
+    s.pluralCategories = shared.categories;
     setPluralSlots(self, s);
   }
 
@@ -610,6 +616,7 @@ module.exports = function (native, global) {
   installConstructor('PluralRules', PluralRules, pluralMethods, { supportedLocalesOf: supportedLocalesOf });
 
   var rtfNew = native.rtfNew;
+  var rtfHandles = newCache();
   var rtfFormat = native.rtfFormat;
   var RTF_UNITS = ['second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year'];
   var rtfSlots = new WeakMap();
@@ -630,7 +637,9 @@ module.exports = function (native, global) {
     s.style = getOption(options, 'style', STYLES, 'long');
     s.numeric = getOption(options, 'numeric', ['always', 'auto'], 'always');
     s.numberingSystem = r.nu;
-    s.handle = rtfNew(r.dataLocale, indexOf(STYLES, s.style), s.numeric === 'auto');
+    var key = r.dataLocale + ' ' + s.style + ' ' + s.numeric;
+    s.handle = cacheGet(rtfHandles, key) ||
+      cachePut(rtfHandles, key, rtfNew(r.dataLocale, indexOf(STYLES, s.style), s.numeric === 'auto'));
     setRtfSlots(self, s);
   }
 
@@ -667,6 +676,7 @@ module.exports = function (native, global) {
   installConstructor('RelativeTimeFormat', RelativeTimeFormat, rtfMethods, { supportedLocalesOf: supportedLocalesOf });
 
   var lfNew = native.lfNew;
+  var lfHandles = newCache();
   var lfFormat = native.lfFormat;
   var LIST_TYPES = ['conjunction', 'disjunction', 'unit'];
   var lfSlots = new WeakMap();
@@ -683,7 +693,9 @@ module.exports = function (native, global) {
     s.locale = resolveLocale(requested).locale;
     s.type = getOption(options, 'type', LIST_TYPES, 'conjunction');
     s.style = getOption(options, 'style', STYLES, 'long');
-    s.handle = lfNew(s.locale, indexOf(LIST_TYPES, s.type), indexOf(STYLES, s.style));
+    var key = s.locale + ' ' + s.type + ' ' + s.style;
+    s.handle = cacheGet(lfHandles, key) ||
+      cachePut(lfHandles, key, lfNew(s.locale, indexOf(LIST_TYPES, s.type), indexOf(STYLES, s.style)));
     setLfSlots(self, s);
   }
 
