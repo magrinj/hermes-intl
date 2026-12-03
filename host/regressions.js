@@ -48,4 +48,7 @@ check(new Intl.PluralRules('en').resolvedOptions().pluralCategories.length, 2, '
   });
 });
 check(new Intl.ListFormat('en', { type: 'disjunction' }).format(['a', 'b']), 'a or b', 'list handle cache');
+var compactLong = new Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long' });
+check(compactLong.formatRange(1000, 5000), '1 thousand \u2013 5 thousand', 'range keeps an ambiguous compact affix');
+check(new Intl.NumberFormat('fr', { style: 'currency', currency: 'EUR' }).formatRange(3, 5), '3,00\u20135,00\u00a0\u20ac', 'range collapses a currency');
 print('regressions: ok');
