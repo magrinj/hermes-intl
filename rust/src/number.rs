@@ -620,6 +620,11 @@ impl NumberFormat {
 
     /// PartitionNumberPattern, in layers.
     fn layers(&self, v: &Value) -> Option<Layers> {
+        self.layers_signed(v, false)
+    }
+
+    /// `plus`: a value shown without a sign takes the positive pattern, for FormatApproximately.
+    fn layers_signed(&self, v: &Value, plus: bool) -> Option<Layers> {
         let mut l = Layers::default();
         let (negative, zero, nan) = match v {
             Value::NaN => {
@@ -704,7 +709,10 @@ impl NumberFormat {
             }
         };
         let plural = l.plural.unwrap_or(PluralCategory::Other);
-        let sign = self.sign(negative, zero, nan);
+        let sign = match self.sign(negative, zero, nan) {
+            None if plus => Some(Sign::Positive),
+            sign => sign,
+        };
         match &self.style {
             Style::Percent {
                 essentials,
@@ -923,7 +931,7 @@ impl NumberFormat {
         let b = self.layers(y)?;
         let joined = |segs: &[Seg]| segs.iter().map(|s| s.1.as_str()).collect::<String>();
         if joined(&a.flat()) == joined(&b.flat()) {
-            return Some(self.approximately(a.flat()));
+            return self.approximately(x, a.flat());
         }
         let shared = |segs: &[Seg], out: &mut Vec<Seg>| {
             out.extend(segs.iter().map(|s| (s.0 | parts::SHARED, s.1.clone())))
@@ -993,19 +1001,78 @@ impl NumberFormat {
         Some(merge_literals(out))
     }
 
-    /// FormatApproximately: the locale's approximately pattern around the number, all shared.
-    fn approximately(&self, segs: Vec<Seg>) -> Vec<Seg> {
-        let pattern = text(self.row[APPROXIMATELY]).unwrap_or("~{0}");
-        let (pre, post) = pattern.split_once("{0}").unwrap_or(("~", ""));
-        let mut out = Vec::new();
-        affix(pre, parts::APPROXIMATELY_SIGN, &mut out);
-        out.extend(segs);
-        affix(post, parts::APPROXIMATELY_SIGN, &mut out);
-        merge_literals(
-            out.into_iter()
+    /// FormatApproximately, as ICU and tmikov's plugin: the locale's approximately sign before the
+    /// number's sign, or in place of the plus sign of the positive pattern ("~$3", "~-3", "3 ~%"),
+    /// before the bidi marks that go with a sign. All parts shared.
+    fn approximately(&self, x: &Value, segs: Vec<Seg>) -> Option<Vec<Seg>> {
+        let sign_at = |segs: &[Seg]| {
+            segs.iter()
+                .position(|s| matches!(s.0 & 31, parts::MINUS_SIGN | parts::PLUS_SIGN))
+        };
+        let (mut segs, at, replace) = match sign_at(&segs) {
+            Some(i) => (segs, Some(i), false),
+            None => {
+                let positive = self.layers_signed(x, true)?.flat();
+                match sign_at(&positive) {
+                    Some(i) => (positive, Some(i), true),
+                    None => (segs, None, false),
+                }
+            }
+        };
+        let approx = (
+            parts::APPROXIMATELY_SIGN,
+            text(self.row[APPROXIMATELY]).unwrap_or("~").to_owned(),
+        );
+        if let Some(mut i) = at {
+            // The bidi marks of the sign's own symbol, split off as literals around it: the sign
+            // goes before them, and a replaced plus sign takes them away.
+            let strings = &self.symbols.get().strings;
+            let symbol = if segs[i].0 & 31 == parts::MINUS_SIGN {
+                strings.minus_sign_prefix()
+            } else {
+                strings.plus_sign_prefix()
+            };
+            let before = &symbol[..symbol.len() - symbol.trim_start_matches(is_bidi).len()];
+            let after = &symbol[symbol.trim_end_matches(is_bidi).len()..];
+            let mut marks = String::new();
+            if !before.is_empty() && i > 0 && segs[i - 1].0 == parts::LITERAL {
+                if let Some(kept) = segs[i - 1].1.strip_suffix(before) {
+                    let kept = kept.to_owned();
+                    marks = before.to_owned();
+                    if kept.is_empty() {
+                        segs.remove(i - 1);
+                        i -= 1;
+                    } else {
+                        segs[i - 1].1 = kept;
+                    }
+                }
+            }
+            if replace {
+                segs[i] = approx;
+                if !after.is_empty() && i + 1 < segs.len() && segs[i + 1].0 == parts::LITERAL {
+                    if let Some(rest) = segs[i + 1].1.strip_prefix(after) {
+                        if rest.is_empty() {
+                            segs.remove(i + 1);
+                        } else {
+                            segs[i + 1].1 = rest.to_owned();
+                        }
+                    }
+                }
+            } else {
+                let mut add = vec![approx];
+                if !marks.is_empty() {
+                    add.push((parts::LITERAL, marks));
+                }
+                segs.splice(i..i, add);
+            }
+        } else {
+            segs.insert(0, approx);
+        }
+        Some(merge_literals(
+            segs.into_iter()
                 .map(|s| (s.0 | parts::SHARED, s.1))
                 .collect(),
-        )
+        ))
     }
 }
 

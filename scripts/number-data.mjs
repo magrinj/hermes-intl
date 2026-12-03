@@ -98,7 +98,7 @@ for (const tag of locales) {
   const nu = resolve(name, (t) => numbers(t).defaultNumberingSystem) ?? 'latn';
   const symbol = (key) => resolve(name, (t) => (numbers(t)[`symbols-numberSystem-${nu}`] ?? numbers(t)['symbols-numberSystem-latn'])?.[key]);
   const misc = (key) => resolve(name, (t) => (numbers(t)[`miscPatterns-numberSystem-${nu}`] ?? numbers(t)['miscPatterns-numberSystem-latn'])?.[key]);
-  const row = [intern(symbol('nan')), intern(symbol('exponential')), intern(misc('approximately')), intern(misc('range'))];
+  const row = [intern(symbol('nan')), intern(symbol('exponential')), intern(symbol('approximatelySign')), intern(misc('range'))];
   for (const w of WIDTHS) row.push(intern(resolve(name, (t) => units(t)[w]?.per?.compoundUnitPattern)));
   // Per numbering system with symbols here: percent sign, currency decimal and group ("" if none).
   const systemsHere = new Set(chain(name).filter((t) => t !== 'und').flatMap((t) => Object.keys(numbers(t)).filter((k) => k.startsWith('symbols-numberSystem-')).map((k) => k.slice(21))));

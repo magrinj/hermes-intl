@@ -51,4 +51,6 @@ check(new Intl.ListFormat('en', { type: 'disjunction' }).format(['a', 'b']), 'a 
 var compactLong = new Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long' });
 check(compactLong.formatRange(1000, 5000), '1 thousand \u2013 5 thousand', 'range keeps an ambiguous compact affix');
 check(new Intl.NumberFormat('fr', { style: 'currency', currency: 'EUR' }).formatRange(3, 5), '3,00\u20135,00\u00a0\u20ac', 'range collapses a currency');
+check(new Intl.NumberFormat('fr').formatRange(3, 3), '\u22433', 'fr approximately sign');
+check(new Intl.NumberFormat('en', { style: 'currency', currency: 'EUR' }).formatRange(-3, -3), '~-\u20ac3.00', 'approximately before the minus sign');
 print('regressions: ok');
