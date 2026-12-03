@@ -221,13 +221,14 @@ fn root_symbols(nu: &str) -> Option<[&'static str; 5]> {
     }
 }
 
-/// `base` with other separators and signs.
+/// `base` with other separators, signs and group sizes.
 fn symbols_with(
     base: &DecimalSymbols,
     decimal: &str,
     group: &str,
     signs: Option<(&str, &str)>,
     min_grouping: u8,
+    sizes: Option<(u8, u8)>,
 ) -> DataPayload<DecimalSymbolsV1> {
     let s = &base.strings;
     let (minus, plus) = signs.unwrap_or((s.minus_sign_prefix(), s.plus_sign_prefix()));
@@ -251,6 +252,10 @@ fn symbols_with(
     .build();
     let mut grouping_sizes = base.grouping_sizes;
     grouping_sizes.min_grouping = min_grouping;
+    if let Some((primary, secondary)) = sizes {
+        grouping_sizes.primary = primary;
+        grouping_sizes.secondary = secondary;
+    }
     DataPayload::from_owned(DecimalSymbols {
         strings,
         grouping_sizes,
@@ -284,7 +289,7 @@ impl DataProvider<DecimalDigitsV1> for Fixed {
 
 // Row layout (scripts/number-data.mjs): nan, exponential, approximately, range, per × 3, the
 // numbering systems' symbols, the codes used as symbol and narrow symbol, the currencies with their
-// own separators, then a SETS index per unit and width.
+// own separators, the percent pattern's group sizes, then a SETS index per unit and width.
 const NAN: usize = 0;
 const EXPONENTIAL: usize = 1;
 const APPROXIMATELY: usize = 2;
@@ -293,7 +298,8 @@ const PER: usize = 4;
 const SYSTEMS: usize = 7;
 const CODE_SYMBOLS: usize = 8;
 const CURRENCY_SEPARATORS: usize = 10;
-const UNITS: usize = 11;
+const PERCENT_GROUPING: usize = 11;
+const UNITS: usize = 12;
 // SETS layout: zero, one, two, few, many, other, per-unit pattern, display name.
 const PER_UNIT: usize = 6;
 
@@ -447,7 +453,7 @@ impl NumberFormat {
                 (None, Some([decimal, group, minus, plus, _])) => {
                     let g = default.get().grouping_sizes.min_grouping;
                     (
-                        symbols_with(default.get(), decimal, group, Some((minus, plus)), g),
+                        symbols_with(default.get(), decimal, group, Some((minus, plus)), g, None),
                         Some(nu),
                     )
                 }
@@ -468,6 +474,14 @@ impl NumberFormat {
             (p, _) => p,
         };
         let currency = o.style == 2;
+        // ICU formats the short and narrow percent unit with the percent style's pattern.
+        let percent_pattern =
+            o.style == 1 || (o.style == 3 && unit == "percent" && o.unit_display != 0);
+        // ICU groups a percent by its own pattern's sizes (mr "#,##0%", its decimals "#,##,##0").
+        let sizes = text(row[PERCENT_GROUPING])
+            .filter(|_| percent_pattern)
+            .and_then(|t| t.split_once(','))
+            .and_then(|(p, s)| Some((p.parse().ok()?, s.parse().ok()?)));
         let formatter = |grouping, min_grouping: Option<u8>| {
             let s = symbols.get();
             let decimal = match currency_decimal {
@@ -480,7 +494,7 @@ impl NumberFormat {
             };
             let min = min_grouping.unwrap_or(s.grouping_sizes.min_grouping);
             let fixed = Fixed {
-                symbols: symbols_with(s, decimal, group, None, min),
+                symbols: symbols_with(s, decimal, group, None, min, sizes),
                 digits,
             };
             let mut d = DecimalFormatterOptions::default();
@@ -496,8 +510,7 @@ impl NumberFormat {
         };
         let plain = formatter(GroupingStrategy::Never, None)?;
         let style = match o.style {
-            // ICU formats the short and narrow percent unit with the percent style's pattern.
-            1 | 3 if o.style == 1 || (unit == "percent" && o.unit_display != 0) => Style::Percent {
+            1 | 3 if percent_pattern => Style::Percent {
                 essentials: load(DataIdentifierBorrowed::for_locale(&dl))?,
                 sign: (system(row, "latn").map_or("%", |s| s[0]), percent),
                 kind: if o.style == 1 {
