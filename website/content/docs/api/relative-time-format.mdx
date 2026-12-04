@@ -1,0 +1,65 @@
+---
+title: Intl.RelativeTimeFormat
+description: "Relative times such as 'in 3 hours' or 'yesterday', in every shipped locale."
+---
+
+Formats a value and a unit as a relative time.
+
+```js
+const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
+rtf.format(-1, 'day'); // "hier"
+rtf.format(2, 'weeks'); // "dans 2 semaines"
+rtf.format(-3, 'month'); // "il y a 3 mois"
+
+new Intl.RelativeTimeFormat('en', { style: 'short' }).format(-5, 'minute'); // "5 min. ago"
+new Intl.RelativeTimeFormat('en-u-nu-arab').format(3, 'day'); // "in ٣ days"
+
+new Intl.RelativeTimeFormat('en').formatToParts(100, 'day');
+// [
+//   { type: 'literal', value: 'in ' },
+//   { type: 'integer', value: '100', unit: 'day' },
+//   { type: 'literal', value: ' days' },
+// ]
+```
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `format(value, unit)` | The relative time, as a string |
+| `formatToParts(value, unit)` | The same as parts; the number's parts carry the `unit` |
+| `resolvedOptions()` | `locale`, `style`, `numeric` and `numberingSystem` |
+| `Intl.RelativeTimeFormat.supportedLocalesOf(locales)` | The requested locales that have data |
+
+The unit is one of `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` and `year`, or
+its plural (`days`). The value must be finite.
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `style` | `"long"`, `"short"`, `"narrow"` | `"long"` |
+| `numeric` | `"always"`, `"auto"` | `"always"` |
+| `numberingSystem` | Any numbering system with simple digits, such as `"arab"` or `"thai"` | The locale's |
+| `localeMatcher` | `"lookup"`, `"best fit"` | `"best fit"` |
+
+With `numeric: "auto"`, values the locale has a word for read as that word ("yesterday", "hier").
+The numbering system can also come from the locale's `-u-nu-` extension, as in `en-u-nu-arab`.
+
+## Differences from V8
+
+- `new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(0.9999, "day")` is "in 1 day":
+  the spec keys on `ToString(value)`, and 0.9999 is not exactly 1. V8 rounds first and says
+  "tomorrow".
+- 4 French year phrases follow a CLDR change: "l’année dernière" where V8 (CLDR 47) says
+  "l’an dernier".
+
+Everything else in the correctness corpus matches V8 (Node 22).
+
+## Performance
+
+On a Pixel 8a, `format` takes 1.06 µs and `formatToParts` 3.84 µs. The first
+`new Intl.RelativeTimeFormat("pl")` takes 107 µs, against 3,627 µs with FormatJS's native Intl and
+3,460 µs with the FormatJS polyfills ([Benchmarks](/docs/benchmarks#native-per-call)).
+
+Standard API: [`Intl.RelativeTimeFormat` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat).

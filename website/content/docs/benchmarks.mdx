@@ -1,0 +1,216 @@
+---
+title: Benchmarks
+description: "Pixel 8a measurements of hermes-intl against FormatJS's native Intl and the FormatJS polyfills, in the same app."
+---
+
+hermes-intl against the FormatJS polyfills an app ships today and, since 2026-12, FormatJS's native
+Intl, on the same Hermes, in the same app: React Native 0.87.1, New Architecture, Hermes
+250829098.0.17, release builds (Hermes bytecode), locales en fr de pl ar.
+
+The app is the repository's
+[example app](https://github.com/magrinj/hermes-intl/tree/main/example): a notification feed
+formatted with i18next and `Intl.RelativeTimeFormat`, `PluralRules` and `ListFormat`, built once per
+implementation and installable side by side. Bold marks the better value.
+
+## Against FormatJS's native Intl [#formatjs-native]
+
+Pixel 8a, Android 16, 2026-12-03, hermes-intl at `3a080e8` (0.4.0 and the NumberFormat, caching and
+conformance changes after it). Three release builds of the example app, arm64-v8a: hermes-intl, the
+FormatJS polyfills and FormatJS's native
+[`@formatjs/react-native-hermes-intl`](https://formatjs.github.io/docs/guides/hermes-intl) 0.3.1
+(SDK 2.2.1). 5 rounds, the three builds alternated, the phone charging and cooled down to thermal
+status 0 before each run. Medians.
+
+### Startup, memory, size [#native-startup]
+
+| | hermes-intl | FormatJS native | FormatJS polyfills |
+| --- | ---: | ---: | ---: |
+| APK | **34.2 MB** | 54.3 MB | 34.5 MB |
+| Native library | **11.1 MB** | 31.3 MB | |
+| `Intl` setup at startup | **4.5 ms** | 49 ms | 24 ms |
+| Cold start to first frame, `am start -W` | 166 ms | 159 ms | **146 ms** |
+| Memory (PSS) at rest | **144 MB** | 158 MB | 145 MB |
+| Memory (PSS) after the Bench run | **151 MB** | 201 MB | 160 MB |
+| Default locale, phone set to French | **`fr-FR`** | `en` | `en` |
+
+FormatJS's native library is linked into `libappmodules.so` (31.6 MB, against 0.3 MB without it).
+The polyfills build also carries hermes-intl's native library, unused, as autolinking adds it to
+every build. Android reports its first frame before the JS screen, so the cold start does not see
+the setup.
+
+### Per call [#native-per-call]
+
+The example app's **Bench** button; a "first" row is a single call, the others an average.
+
+| Call | hermes-intl | FormatJS native | FormatJS polyfills |
+| --- | ---: | ---: | ---: |
+| PluralRules first new("pl") | **236 µs** | 240 µs | 493 µs |
+| PluralRules new("pl") | 34.5 µs | **23.3 µs** | 187 µs |
+| PluralRules select(integer) | 1.38 µs | **1.33 µs** | 260 µs |
+| PluralRules select(decimal) | **1.15 µs** | 1.83 µs | 309 µs |
+| PluralRules selectRange | **1.49 µs** | 2.22 µs | 524 µs |
+| RelativeTimeFormat first new("pl") | **107 µs** | 3,627 µs | 3,460 µs |
+| RelativeTimeFormat new("pl") | **1.85 µs** | 6.40 µs | 103 µs |
+| RelativeTimeFormat first format | 35.7 µs | **32.4 µs** | 639 µs |
+| RelativeTimeFormat format | **1.06 µs** | 1.28 µs | 292 µs |
+| RelativeTimeFormat formatToParts | 3.84 µs | **2.85 µs** | 291 µs |
+| ListFormat first new("pl") | **24.3 µs** | 141 µs | 482 µs |
+| ListFormat new("pl") | **1.82 µs** | 2.16 µs | 97.6 µs |
+| ListFormat format(3 items) | 1.72 µs | **0.77 µs** | 6.36 µs |
+| ListFormat formatToParts(3 items) | 5.62 µs | **4.13 µs** | 6.95 µs |
+| Locale first new("pl-PL-u-ca-gregory") | **158 µs** | 855 µs | 11,395 µs |
+| Locale new(tag) | 19.4 µs | **0.51 µs** | 139 µs |
+| Locale maximize() | 0.75 µs | **0.47 µs** | 63.9 µs |
+
+Once warm, both native implementations are about as fast per call: hermes-intl is ahead on most
+constructors, `RelativeTimeFormat.format` and `selectRange`, FormatJS on `ListFormat`,
+`formatToParts` and `Intl.Locale` with options. They differ most on first use, when FormatJS
+decompresses a locale's data.
+
+FormatJS publishes 33 cases to compare with hermes-intl. Run unchanged on the same phone, they are
+in the [full results](https://github.com/magrinj/hermes-intl/blob/main/bench/README.md#formatjss-benchmark).
+
+### Correctness [#native-correctness]
+
+The correctness corpus gives `713fb2ce` with hermes-intl, as on iOS and the test host. FormatJS's
+native Intl gives `4a3813b4`, its polyfills `527cd73b` ([Conformance](/docs/conformance#correctness-corpus)).
+
+## Against the FormatJS polyfills [#formatjs-polyfills]
+
+Pixel 8a, Android 16, 60 Hz, 2026-09-30. The example app built twice (hermes-intl and FormatJS),
+runs alternated. Battery held at 80 % (not charging), phone cooled down first: thermal status 0 for
+the interactions, 1 (light) for memory, cold start and per-call runs.
+
+### Real-world interactions [#interactions]
+
+Median of 3 runs, each timed from the tap or keystroke to the last row rendered.
+
+| | hermes-intl | FormatJS | |
+| --- | --- | --- | --- |
+| Open a 20-row notification screen, first time | **37 ms** | 79 ms | 2.1× |
+| Open a 20-row notification screen, again | **42 ms** | 79 ms | 1.9× |
+| Switch language from EN to FR, visible feed | **32 ms** | 64 ms | 2.0× |
+| Switch language from FR to PL, visible feed | **34 ms** | 63 ms | 1.9× |
+| Search, worst keystroke | **42 ms** | 63 ms | 1.5× |
+| Fast scroll 5 s, worst frame | **37 ms** | 77 ms | 2.1× |
+| Startup to first screen | **77 ms** | 105 ms | 1.4× |
+| 10,000 notifications, `Intl` calls only | **87 ms** | 9,340 ms | 107× |
+| 10,000 notifications, i18next + `Intl` | **1,320 ms** | 16,258 ms | 12× |
+
+A frame is 16.7 ms: each FormatJS interaction drops 1 to 3 more frames. The scroll frame rate is not
+shown: Android paced both builds at 30 or 60 FPS from one run to the next, even at rest.
+
+### Per call [#per-call]
+
+Median of 3 runs of the Bench button.
+
+| Call | hermes-intl | FormatJS | |
+| --- | --- | --- | --- |
+| PluralRules `select` (integer) | **1.3 µs** | 672 µs | 506× |
+| PluralRules `select` (decimal) | **1.1 µs** | 911 µs | 821× |
+| PluralRules `selectRange` | **2.0 µs** | 1,102 µs | 556× |
+| PluralRules first `new` | **364 µs** | 2,572 µs | 7× |
+| RelativeTimeFormat `format` | **1.6 µs** | 744 µs | 456× |
+| RelativeTimeFormat `formatToParts` | **6.1 µs** | 823 µs | 134× |
+| RelativeTimeFormat first `new` | **41 µs** | 6,516 µs | 159× |
+| ListFormat `format` (3 items) | **1.3 µs** | 17 µs | 13× |
+| ListFormat `formatToParts` (3 items) | **8.0 µs** | 18 µs | 2.3× |
+| Locale first `new` | **140 µs** | 28,621 µs | 205× |
+| Locale `new` | **29 µs** | 478 µs | 16× |
+| Locale `maximize()` | **4.5 µs** | 207 µs | 46× |
+
+`ListFormat` gains the least: joining three strings is cheap in JavaScript, and hermes-intl's cost is
+the JSI crossing plus decoding the packed parts.
+
+### Startup, memory, size [#polyfills-startup]
+
+| | hermes-intl | FormatJS |
+| --- | --- | --- |
+| `Intl` setup at startup (median of 3) | **1.4 ms** | 20 ms |
+| Cold start to first frame, `am start -W` (median of 10) | 161 ms | **156 ms** |
+| Memory (PSS) at rest, median of 3 | **128.1 MB** | 131.2 MB |
+| Memory (PSS) after using 4 languages, median of 3 | **131.5 MB** | 136.4 MB |
+| JS bundle (Hermes bytecode) | **1,255 KB** | 1,655 KB |
+| Native library (arm64-v8a) | +1.65 MB | |
+
+Android reports the same cold start for both: its first frame comes before the JS screen. The
+FormatJS build also contains hermes-intl's native library (autolinking adds it to both builds),
+loaded but unused, so a real FormatJS app uses slightly less memory than shown.
+
+### Flashlight [#flashlight]
+
+[Flashlight](https://github.com/bamlab/flashlight) measures the app from the outside (CPU per
+thread, UI frame rate, RAM) and gives a score out of 100. 5 iterations per scenario and build,
+averaged.
+
+| Scenario | | Score | JS thread CPU | Total CPU | Time with the JS thread above 90 % | RAM |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fast scroll, 5 s | hermes-intl | **94** | **46 %** | 87 % | **0 s** | **223 MB** |
+| | FormatJS | 62 | 52 % | **84 %** | 3.6 s | 227 MB |
+| Startup | hermes-intl | 99 | **8 %** | **31 %** | 0 s | **197 MB** |
+| | FormatJS | **100** | 12 % | 44 % | 0 s | 203 MB |
+| Open a screen, 4 languages, search | hermes-intl | 100 | **12 %** | **38 %** | 0 s | **204 MB** |
+| | FormatJS | 100 | 16 % | 42 % | 0 s | 210 MB |
+
+During a fast scroll, FormatJS keeps the JS thread saturated for 3.6 of the 5 seconds, which is what
+drops its score. The UI thread holds 60 FPS in every run: the cost lands on the JS thread.
+
+### Re-run on 2026-10-01 [#re-run]
+
+The same phone and builds of 0.1.0 the next day, charging, thermal status 0, medians of 3 alternated
+runs. Both builds ran faster than above, hermes-intl by up to 2 times and FormatJS by 2 to 4 times,
+so the ratios are lower.
+
+| | hermes-intl | FormatJS | |
+| --- | --- | --- | --- |
+| PluralRules `select` (integer) | **1.32 µs** | 267 µs | 202× |
+| PluralRules `select` (decimal) | **1.09 µs** | 316 µs | 289× |
+| PluralRules `selectRange` | **1.45 µs** | 558 µs | 385× |
+| RelativeTimeFormat `format` | **0.98 µs** | 312 µs | 318× |
+| RelativeTimeFormat `formatToParts` | **3.80 µs** | 312 µs | 82× |
+| ListFormat `format` (3 items) | **0.81 µs** | 6.9 µs | 8.5× |
+| Locale first `new` | **95 µs** | 11,973 µs | 126× |
+| Locale `maximize()` | **2.3 µs** | 65 µs | 29× |
+| Open a 20-row screen, first time | **45 ms** | 82 ms | 1.8× |
+| 10,000 notifications, `Intl` calls only | **75 ms** | 6,665 ms | 89× |
+
+For the last row the display was forced to its peak refresh rate in both builds; at the default
+rate it gave 80 ms vs 6,009 ms (75×).
+
+## Simulators and emulator
+
+The repository also has runs on an iOS simulator (iPhone 16 / 16 Plus, iOS 18.5) and an arm64
+Android emulator (API 36), on an Apple Silicon Mac. Absolute numbers are faster than on a phone; the
+ratios are the point. On the iOS simulator, 10,000 notifications take 46 ms of `Intl` calls with
+hermes-intl and 4,760 ms with FormatJS, and `PluralRules.select` 0.52 µs against 211 µs. On a Mac,
+scrolling holds 60 FPS in both builds; the difference shows on a phone. Every number is in the
+[full results](https://github.com/magrinj/hermes-intl/blob/main/bench/README.md#simulators-and-emulator).
+
+## Methodology
+
+- The same app, built once per implementation, in release (Hermes bytecode), installed side by
+  side, with the runs alternated between builds.
+- The phone is cooled down first, to the thermal status given per section, and charging or held at
+  80 % battery. Timings move with the phone's state: a re-run the next day, charging and cooler, sped
+  up both builds, and FormatJS more.
+- `Intl` setup is the time to load hermes-intl or the polyfills. Interactions are timed from the tap
+  or keystroke to the last row rendered. Memory is TOTAL PSS from `dumpsys meminfo`. Cold start is
+  `am start -W` after `am force-stop`.
+- The **Bench** button runs the same micro-benchmarks ([suite.js](https://github.com/magrinj/hermes-intl/blob/main/bench/suite.js))
+  and the correctness corpus on the device.
+
+## Reproduce
+
+- Per call and corpus: the **Bench** button in the example app, or on the macOS host
+  `host/build/hi-host bench/suite.js bench/bench.js` (see
+  [CONTRIBUTING.md](https://github.com/magrinj/hermes-intl/blob/main/.github/CONTRIBUTING.md)).
+- Interactions: the example app's buttons (open screen, EN/FR/PL, search, auto-scroll, stress).
+- Cold start, memory and the Bench rows of the three builds in one go: `bench/pixel.sh <out dir> [rounds]`
+  with `example/dist/{hermes-intl,formatjs,fjsnative}.apk`.
+- Cold start: `adb shell am start -W -n com.intldemo/.MainActivity` after `am force-stop`.
+- Memory: `adb shell dumpsys meminfo com.intldemo`, TOTAL PSS.
+- Flashlight: `cd bench && bun install`, then `node flashlight.js <startup|scroll|usage> <bundle id>`
+  for each build, and `node flashlight-summary.js`.
+
+Every number, the charts and the iOS simulator and Android emulator runs:
+[bench/README.md](https://github.com/magrinj/hermes-intl/blob/main/bench/README.md).

@@ -1,0 +1,83 @@
+---
+title: Intl.NumberFormat
+description: "A full Intl.NumberFormat on iOS and Android, in place of Hermes's incomplete one."
+---
+
+Hermes ships its own `Intl.NumberFormat`, but not a complete one. On iOS it wraps
+`NSNumberFormatter`, lacks `formatToParts` and ignores `-u-nu-`. On Android it uses Android ICU and
+has `formatToParts`, but lacks the range methods and passes values to the formatter as doubles.
+When `formatToParts`, `formatRange` or `formatRangeToParts` is missing, hermes-intl installs its own
+`Intl.NumberFormat`, `Number.prototype.toLocaleString` and `BigInt.prototype.toLocaleString`, built
+on the same Rust code on both platforms. If a later Hermes has all three methods, its own stays.
+
+```js
+new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1234.5); // "1.234,50 €"
+new Intl.NumberFormat('en', { notation: 'compact' }).format(1234567); // "1.2M"
+new Intl.NumberFormat('en', { style: 'unit', unit: 'kilometer-per-hour' }).format(50); // "50 km/h"
+new Intl.NumberFormat('en', { maximumFractionDigits: 0, roundingMode: 'floor' }).format(2.7); // "2"
+new Intl.NumberFormat('en').format('12345678901234567890.123'); // "12,345,678,901,234,567,890.123"
+new Intl.NumberFormat('es').formatRange(3, 5); // "3-5"
+(12345678901234567890n).toLocaleString('de'); // "12.345.678.901.234.567.890"
+```
+
+The output keeps CLDR's no-break spaces, such as the one before "€" in German. The comments on this
+site show them as plain spaces.
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `format(number)` | The formatted string. `format` is a getter that returns a bound function, so `nf.format` can be passed around |
+| `formatToParts(number)` | Parts such as `integer`, `group`, `decimal`, `fraction`, `currency`, `unit` and `compact` |
+| `formatRange(start, end)` | The range, as a string |
+| `formatRangeToParts(start, end)` | The range as parts, each with a `source`: `startRange`, `endRange` or `shared` |
+| `resolvedOptions()` | The locale, numbering system and options in use |
+| `Intl.NumberFormat.supportedLocalesOf(locales)` | The requested locales that have data |
+| `Number.prototype.toLocaleString(locales, options)` | The same formatting, for a number |
+| `BigInt.prototype.toLocaleString(locales, options)` | The same formatting, for a BigInt |
+
+Numbers, BigInts and decimal strings are accepted. Strings and BigInts keep their exact value: they
+are not rounded to a double first.
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `style` | `"decimal"`, `"percent"`, `"currency"`, `"unit"` | `"decimal"` |
+| `currency` | A three-letter ISO 4217 code, required with `style: "currency"` | |
+| `currencyDisplay` | `"code"`, `"symbol"`, `"narrowSymbol"`, `"name"` | `"symbol"` |
+| `currencySign` | `"standard"`, `"accounting"` | `"standard"` |
+| `unit` | A unit such as `"kilometer"`, or two joined by `-per-`, required with `style: "unit"` | |
+| `unitDisplay` | `"short"`, `"narrow"`, `"long"` | `"short"` |
+| `notation` | `"standard"`, `"scientific"`, `"engineering"`, `"compact"` | `"standard"` |
+| `compactDisplay` | `"short"`, `"long"` | `"short"` |
+| `useGrouping` | `"always"`, `"auto"`, `"min2"`, `true`, `false` | `"auto"`, or `"min2"` with compact notation |
+| `signDisplay` | `"auto"`, `"never"`, `"always"`, `"exceptZero"`, `"negative"` | `"auto"` |
+| `numberingSystem` | A numbering system such as `"arab"` | The locale's |
+| `localeMatcher` | `"lookup"`, `"best fit"` | `"best fit"` |
+
+The digit options are those of [`Intl.PluralRules`](/docs/api/plural-rules#options):
+`minimumIntegerDigits`, the fraction and significant digits, `roundingIncrement`, `roundingMode`,
+`roundingPriority` and `trailingZeroDisplay`. By default a decimal has up to 3 fraction digits, a
+percent none, and a currency in standard notation its own number of digits.
+`Intl.supportedValuesOf("unit")` lists the simple units.
+
+## Differences from V8
+
+- On iOS, a compact currency amount puts the locale's currency pattern around the compact number
+  ("1,2 M €" in Spanish where V8 has "1,2 M€"): CLDR's compact currency patterns are not bundled.
+- On iOS, English in continental Europe (en-150, en-DE, en-BE...) formats currencies with its CLDR
+  pattern ("1.234,50 €" in en-DE), where V8's ICU uses English's ("€1,234.50").
+
+Against V8 (Node 22), 5,702 outputs (20 locales, 19 option sets, 13 values) match in 5,565 cases
+with hermes-intl, and in 3,733 with Hermes's own Android `NumberFormat`, which it replaces. The rest
+are CLDR 48 data and cases where V8 is wrong or ambiguous.
+
+## Notes
+
+- test262: all 536 runs of `intl402/NumberFormat`, `Number` and `BigInt` pass on the test host,
+  where hermes-intl replaces Hermes's Apple `NumberFormat` as on iOS.
+- The currency names, compact and unit patterns take about 2.3 MB of the native size
+  ([Locales and size](/docs/locales-and-size#size)).
+
+Standard API: [`Intl.NumberFormat` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat).

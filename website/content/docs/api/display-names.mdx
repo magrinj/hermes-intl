@@ -1,0 +1,61 @@
+---
+title: Intl.DisplayNames
+description: "Names of languages, regions, scripts, currencies, calendars and date-time fields, in each shipped locale."
+---
+
+Turns a code into its name in a locale.
+
+```js
+new Intl.DisplayNames('fr', { type: 'region' }).of('DE'); // "Allemagne"
+new Intl.DisplayNames('en', { type: 'language' }).of('pt-BR'); // "Brazilian Portuguese"
+new Intl.DisplayNames('en', { type: 'language', languageDisplay: 'standard' }).of('pt-BR'); // "Portuguese (Brazil)"
+new Intl.DisplayNames('en', { type: 'currency' }).of('JPY'); // "Japanese Yen"
+new Intl.DisplayNames('en', { type: 'calendar' }).of('gregory'); // "Gregorian Calendar"
+new Intl.DisplayNames('de', { type: 'dateTimeField' }).of('month'); // "Monat"
+new Intl.DisplayNames('en', { type: 'region', fallback: 'none' }).of('XY'); // undefined
+```
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `of(code)` | The name. Without one, the code, or `undefined` with `fallback: "none"` |
+| `resolvedOptions()` | `locale`, `style`, `type`, `fallback`, and `languageDisplay` for languages |
+| `Intl.DisplayNames.supportedLocalesOf(locales)` | The requested locales that have data |
+
+A code that is not well formed for the type throws a `RangeError`, such as `"Germany"` for a
+region.
+
+| Type | Codes |
+| --- | --- |
+| `language` | A language tag: `fr`, `pt-BR`, `zh-Hant` |
+| `region` | Two letters or three digits: `DE`, `419` |
+| `script` | Four letters: `Cyrl` |
+| `currency` | Three letters: `EUR` |
+| `calendar` | A calendar: `gregory`, `islamic-umalqura` |
+| `dateTimeField` | `era`, `year`, `quarter`, `month`, `weekOfYear`, `weekday`, `day`, `dayPeriod`, `hour`, `minute`, `second`, `timeZoneName` |
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `type` | `"language"`, `"region"`, `"script"`, `"currency"`, `"calendar"`, `"dateTimeField"` | Required |
+| `style` | `"long"`, `"short"`, `"narrow"` | `"long"` |
+| `fallback` | `"code"`, `"none"` | `"code"` |
+| `languageDisplay` | `"dialect"`, `"standard"`, for languages | `"dialect"` |
+| `localeMatcher` | `"lookup"`, `"best fit"` | `"best fit"` |
+
+## Differences from V8
+
+- The names come from CLDR 48, where Node 22 has CLDR 47, so a few differ ("hindi" in Portuguese,
+  the new Caribbean guilder).
+- As in V8, currency names ignore `style`.
+
+## Notes
+
+- The names of every language, region, script and currency, in each of the 514 locales, take about
+  4.5 MB: the largest part of the native size ([Locales and size](/docs/locales-and-size#size)).
+- `DisplayNames` names 145 historic currencies that `Intl.supportedValuesOf("currency")` leaves
+  out, as V8 does.
+
+Standard API: [`Intl.DisplayNames` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DisplayNames).

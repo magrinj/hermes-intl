@@ -1,0 +1,54 @@
+---
+title: Intl.Segmenter
+description: "Split text into graphemes, words or sentences, with dictionary word breaks for languages written without spaces."
+---
+
+Splits a string into graphemes (the characters a user sees), words or sentences.
+
+```js
+// "été" written with combining accents: 5 code units, 3 graphemes
+[...new Intl.Segmenter('fr').segment('été')].length; // 3
+
+const words = new Intl.Segmenter('en', { granularity: 'word' });
+[...words.segment('Hello, world!')].filter((s) => s.isWordLike).map((s) => s.segment); // ["Hello", "world"]
+words.segment('Hello world').containing(7);
+// { segment: 'world', index: 6, input: 'Hello world', isWordLike: true }
+
+const zh = new Intl.Segmenter('zh', { granularity: 'word' });
+[...zh.segment('我喜欢学习中文')].map((s) => s.segment); // ["我", "喜欢", "学习", "中文"]
+```
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `segment(string)` | A `Segments` object: iterable, with a `containing(index)` method |
+| `resolvedOptions()` | `locale` and `granularity` |
+| `Intl.Segmenter.supportedLocalesOf(locales)` | The requested locales that have data |
+
+Each segment is an object with `segment`, `index` and `input`, plus `isWordLike` with
+`granularity: "word"`. `containing(index)` returns the segment that contains the code unit at
+`index`, or `undefined` outside the string. The first iteration or `containing` call segments the
+whole string; the next ones read that result.
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `granularity` | `"grapheme"`, `"word"`, `"sentence"` | `"grapheme"` |
+| `localeMatcher` | `"lookup"`, `"best fit"` | `"best fit"` |
+
+## Words in languages without spaces
+
+Words in Chinese, Japanese, Thai, Lao, Khmer and Burmese are split with ICU4X's dictionaries and
+models. They take about 2.4 MB of the native size, almost all of it the Chinese and Japanese word
+dictionary. They do not depend on the locale set, so a
+[custom build with fewer locales](/docs/locales-and-size#fewer-locales) keeps them.
+
+## Differences from V8
+
+- Japanese and Chinese words come from ICU4X's dictionary, which differs from ICU's in places.
+- A Khmer consonant cluster (`ស្តី`) stays one grapheme where V8 splits it.
+- A lone `_` counts as a word.
+
+Standard API: [`Intl.Segmenter` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter).

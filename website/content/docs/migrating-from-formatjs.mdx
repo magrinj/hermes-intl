@@ -1,0 +1,112 @@
+---
+title: Migrating from FormatJS
+description: "Replace the FormatJS polyfills with hermes-intl: remove eight packages and their imports, keep your code."
+---
+
+hermes-intl installs the same standard constructors as the FormatJS polyfills. Your code and your
+i18n libraries keep calling `Intl`; only the setup changes.
+
+## Install hermes-intl
+
+Follow [Installation](/docs/installation): add the package, rebuild the app and import it on the
+first line of your entry file.
+
+## Remove the polyfills [#remove-the-polyfills]
+
+hermes-intl replaces these eight packages:
+
+| Package | Replaced by |
+| --- | --- |
+| `@formatjs/intl-pluralrules` | [`Intl.PluralRules`](/docs/api/plural-rules) |
+| `@formatjs/intl-relativetimeformat` | [`Intl.RelativeTimeFormat`](/docs/api/relative-time-format) |
+| `@formatjs/intl-listformat` | [`Intl.ListFormat`](/docs/api/list-format) |
+| `@formatjs/intl-segmenter` | [`Intl.Segmenter`](/docs/api/segmenter) |
+| `@formatjs/intl-displaynames` | [`Intl.DisplayNames`](/docs/api/display-names) |
+| `@formatjs/intl-durationformat` | [`Intl.DurationFormat`](/docs/api/duration-format) |
+| `@formatjs/intl-locale` | [`Intl.Locale`](/docs/api/locale) |
+| `@formatjs/intl-getcanonicallocales` | [`Intl.getCanonicalLocales`](/docs/api/intl-functions#getcanonicallocales) |
+
+```sh
+npm uninstall @formatjs/intl-pluralrules @formatjs/intl-relativetimeformat \
+  @formatjs/intl-listformat @formatjs/intl-segmenter @formatjs/intl-displaynames \
+  @formatjs/intl-durationformat @formatjs/intl-locale @formatjs/intl-getcanonicallocales
+```
+
+Then delete their imports, the polyfills and the locale data alike:
+
+```js
+// Delete all of these
+import '@formatjs/intl-getcanonicallocales/polyfill.js';
+import '@formatjs/intl-locale/polyfill.js';
+import '@formatjs/intl-pluralrules/polyfill-force.js';
+import '@formatjs/intl-pluralrules/locale-data/en.js';
+import '@formatjs/intl-relativetimeformat/polyfill-force.js';
+import '@formatjs/intl-relativetimeformat/locale-data/en.js';
+import '@formatjs/intl-listformat/polyfill-force.js';
+import '@formatjs/intl-listformat/locale-data/en.js';
+```
+
+<Callout type="warn" title="Keep no polyfill import">
+
+The `-force` variants overwrite the constructors already in place, hermes-intl's included. And
+hermes-intl installs a constructor only when `Intl` has none, so a polyfill that runs before it
+keeps its place.
+
+</Callout>
+
+FormatJS's current polyfills need `@babel/plugin-transform-class-static-block` to build with React
+Native's Babel preset. hermes-intl does not, so if you added the plugin only for them, you can
+remove it.
+
+## What stays
+
+hermes-intl does not replace `Intl.DateTimeFormat` or `Intl.Collator`: Hermes's own stay in charge,
+and so do `Date` `toLocale*String` and `localeCompare`. hermes-intl wraps them so they accept an
+`Intl.Locale` object ([DateTimeFormat and Collator](/docs/api/hermes-own)).
+
+## i18n libraries
+
+Libraries do not know about hermes-intl. They call or feature-detect the standard constructors:
+
+- **i18next** builds an `Intl.PluralRules` per language to pick plural keys (`_one`, `_few`, ...).
+  Without it, it falls back to a rule that only tells 1 from the rest.
+- **react-intl** (FormatJS) uses `PluralRules` and `Locale` for ICU messages, and
+  `RelativeTimeFormat` and `ListFormat` behind `formatRelativeTime` and `formatList`.
+- **Luxon** uses `Intl.RelativeTimeFormat` for non-English relative times when it exists, and falls
+  back to an English-only formatter when it does not.
+
+With i18next, plurals just work:
+
+```js
+i18n.t('likes', { count: 3 }); // likes_few in Polish, likes_other in English
+```
+
+## What changes in the output
+
+**Plurals of decimals.** FormatJS selects plurals of decimals on the integer part. hermes-intl, like
+V8, selects them on the whole value:
+
+| | V8 and hermes-intl | FormatJS |
+| --- | --- | --- |
+| `new Intl.PluralRules('ar').select(1.5)` | other | one |
+| `new Intl.PluralRules('ar').select(2.5)` | other | two |
+| `new Intl.PluralRules('en', { type: 'ordinal' }).select(1.5)` | other | one |
+
+With FormatJS, "in 1.5 seconds" in Arabic reads "in one second".
+
+**iOS and Android agree.** FormatJS output depends on the platform: its correctness corpus hash is
+`527cd73b` on Android and `a1690ca5` on iOS. hermes-intl gives `713fb2ce` on both
+([Conformance](/docs/conformance#correctness-corpus)).
+
+**The default locale.** On a Pixel 8a set to French, constructors called without a locale
+resolved to `en` with the polyfills and to `fr-FR` with hermes-intl, which uses the device's locale
+([how it is read](/docs/locales-and-size#default-locale)).
+
+## From FormatJS's native Intl
+
+[`@formatjs/react-native-hermes-intl`](https://formatjs.github.io/docs/guides/hermes-intl) replaces
+all 12 APIs, Hermes's `DateTimeFormat` and `Collator` included. To switch, remove the package and
+its import, then rebuild the app. `DateTimeFormat` and `Collator` go back to Hermes's own.
+
+The default locale changes the same way: on the Pixel 8a set to French, FormatJS's native Intl
+resolved to `en`. The [Comparison](/docs/comparison) has the other differences.

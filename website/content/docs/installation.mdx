@@ -1,0 +1,88 @@
+---
+title: Installation
+description: "Add the package, rebuild the app and import it before anything that uses Intl."
+---
+
+```sh
+npm install hermes-intl
+# or
+bun add hermes-intl
+# or
+yarn add hermes-intl
+```
+
+On iOS, install the pods:
+
+```sh
+cd ios && pod install
+```
+
+hermes-intl is native code, so rebuild the app after installing it: a JavaScript reload does not
+add it. The npm package ships prebuilt binaries for Android and iOS, so you do not need Rust.
+
+## Import it first
+
+Import it on the first line of your entry file, before anything that uses `Intl`:
+
+```js
+// index.js
+import 'hermes-intl';
+```
+
+The import installs the constructors when the bundle is evaluated. Anything imported before it runs
+without them.
+
+## Expo
+
+Expo works with a development build, not Expo Go:
+
+```sh
+npx expo prebuild
+```
+
+Then import `hermes-intl` on the first line of the app's entry file, as above. With Expo Router,
+whose entry is `expo-router/entry`, add your own entry file that imports both:
+
+```js
+// index.js
+import 'hermes-intl';
+import 'expo-router/entry';
+```
+
+and point `main` in `package.json` to it:
+
+```json
+{ "main": "index.js" }
+```
+
+## Requirements
+
+- React Native 0.86 or later, with the New Architecture: hermes-intl is a C++ TurboModule.
+- Hermes, the default engine.
+
+Tested on React Native 0.87.1 and Expo SDK 57 (React Native 0.86.3), in Android and iOS release
+builds, and in debug with Metro reloads.
+
+## Other engines, the web and Jest
+
+The entry point checks for Hermes first. On other engines (JSC, V8, the web) the import does
+nothing: they already have these constructors.
+
+It is plain CommonJS with every `require` inside that check, so Jest loads it without a transform
+or a mock. Under Jest it does nothing, and tests format with Node's own `Intl`.
+`installOnWorkletRuntime` does nothing off Hermes either.
+
+## Check that it works
+
+```js
+new Intl.PluralRules('pl').select(3); // "few"
+```
+
+If the native module is missing from the build, the import installs nothing and logs a warning:
+
+```text
+hermes-intl: native module not found. Rebuild the app after installing the package.
+```
+
+[Troubleshooting](/docs/troubleshooting) covers the other cases. Coming from FormatJS? Remove its
+polyfills next: [Migrating from FormatJS](/docs/migrating-from-formatjs).

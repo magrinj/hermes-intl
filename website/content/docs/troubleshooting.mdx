@@ -1,0 +1,93 @@
+---
+title: Troubleshooting
+description: "Missing constructors, polyfills that win, the wrong default locale, app size, worklets and Jest."
+---
+
+## Intl.PluralRules is undefined [#constructors-missing]
+
+Or `new Intl.RelativeTimeFormat()` throws a `TypeError`: the constructors were not installed in
+this runtime. Check, in order:
+
+1. **The native module is in the build.** If the import logged
+   `hermes-intl: native module not found. Rebuild the app after installing the package.`, rebuild
+   the app, after `cd ios && pod install` on iOS. A JavaScript reload does not add native code.
+2. **Not Expo Go.** Expo needs a development build (`npx expo prebuild`).
+3. **The New Architecture.** hermes-intl is a C++ TurboModule.
+4. **Hermes.** On JSC and on the web the import does nothing, by design.
+   `typeof HermesInternal === 'object'` is `true` only on Hermes.
+5. **The import comes first.** The constructors are installed when the bundle evaluates
+   `import 'hermes-intl'`, and anything imported before it runs without them. Put it on the first
+   line of the entry file.
+6. **Not in a worklet.** Worklet runtimes need [`installOnWorkletRuntime`](/docs/worklets).
+
+## FormatJS still formats [#formatjs-polyfills]
+
+Formatting is as slow as before, or Arabic plurals of decimals still come out as `one`: a FormatJS
+polyfill is still installed. hermes-intl installs a constructor only when `Intl` has none, so a
+polyfill that runs before it keeps its place, and the `-force` variants overwrite hermes-intl's even
+when they run after it. Remove every polyfill import listed in
+[Migrating from FormatJS](/docs/migrating-from-formatjs#remove-the-polyfills).
+
+## Formatting uses the wrong locale [#default-locale]
+
+Constructors called without a locale use the device's:
+
+- On Android, from React Native's `I18nManager`, converted from Java's format (`zh_CN_#Hans`) to
+  BCP 47 (`zh-Hans-CN`).
+- On iOS, React Native reports nothing, so hermes-intl reads the first preferred language from
+  CoreFoundation: the UI language, not the region.
+
+It is read once, when hermes-intl installs: at startup, and again on each reload. When it matches
+none of the [available locales](/docs/locales-and-size#locales), the default is `en`. To
+format in a given locale, pass it:
+
+```js
+new Intl.RelativeTimeFormat('fr').format(-1, 'day'); // "il y a 1 jour"
+```
+
+## A locale falls back to another [#locale-fallback]
+
+A requested locale outside the 514 falls back to its parent (`fr-XX` to `fr`), then to the device
+locale. `resolvedOptions().locale` shows what a formatter resolved to, and `supportedLocalesOf`
+which of your locales have data:
+
+```js
+Intl.PluralRules.supportedLocalesOf(['fr-CA', 'gv']); // ["fr-CA"]
+```
+
+With a custom build, only the locales you built are there.
+
+## The app is larger [#app-size]
+
+hermes-intl adds 10.3 to 11.2 MB of native code per Android ABI and 10.6 MB on iOS, the names of
+`Intl.DisplayNames` taking about 4.5 MB of it. Built with only 5 locales, it is about 3.5 MB per ABI
+([Fewer locales](/docs/locales-and-size#fewer-locales)).
+
+## installOnWorkletRuntime [#worklets]
+
+- `hermes-intl: installOnWorkletRuntime needs react-native-worklets.`: install react-native-worklets
+  0.13 or later.
+- It needs react-native-worklets' Babel plugin (`react-native-worklets/plugin`), which turns
+  hermes-intl's install function and shell into worklets.
+- Call it for each runtime that formats: without an argument for the UI runtime, with the runtime
+  for one from `createWorkletRuntime`.
+- It does nothing off Hermes, or when the native module was not found at startup.
+
+## Jest [#jest]
+
+The entry point is plain CommonJS and loads in Jest without a transform or a mock. It does nothing
+off Hermes, so tests format with Node's own `Intl`. Node 22 has CLDR 47 where hermes-intl has CLDR
+48, and the [differences from V8](/docs/conformance#differences-from-v8) apply: a test can expect a
+string that the app formats differently.
+
+## Output differs between iOS and Android [#platform-differences]
+
+hermes-intl's constructors give the same output on both: the correctness corpus has the same hash on
+iOS, Android and the test host. `Intl.DateTimeFormat`, `Intl.Collator`, `Date` `toLocale*String`
+and `localeCompare` are Hermes's own, backed by the platform
+([DateTimeFormat and Collator](/docs/api/hermes-own)).
+
+## Reporting a wrong output [#report]
+
+Open an [issue](https://github.com/magrinj/hermes-intl/issues) with the smallest code that shows it,
+the platform, the React Native and hermes-intl versions, and what V8 (Chrome, Node) returns.

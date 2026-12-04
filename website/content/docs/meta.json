@@ -1,0 +1,18 @@
+{
+  "title": "hermes-intl",
+  "pages": [
+    "index",
+    "installation",
+    "migrating-from-formatjs",
+    "worklets",
+    "---API---",
+    "...api",
+    "---Guides---",
+    "locales-and-size",
+    "benchmarks",
+    "conformance",
+    "comparison",
+    "architecture",
+    "troubleshooting"
+  ]
+}

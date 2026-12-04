@@ -31,6 +31,25 @@ jobs:
       - run: bun run lint
         working-directory: example
 
+  docs:
+    name: Docs site
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run types:check
+      - run: bun run build
+        env:
+          PAGES_BASE_PATH: /hermes-intl
+
   rust:
     name: Rust (fmt, clippy, unit tests)
     runs-on: ubuntu-latest

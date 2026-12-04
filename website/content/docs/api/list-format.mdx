@@ -1,0 +1,52 @@
+---
+title: Intl.ListFormat
+description: "Lists of strings joined the way each locale writes them, with 'and', with 'or', or as units."
+---
+
+Joins a list of strings the way a locale writes lists.
+
+```js
+const names = ['Anna', 'Omar', 'Yuki'];
+
+new Intl.ListFormat('en').format(names); // "Anna, Omar, and Yuki"
+new Intl.ListFormat('en', { type: 'disjunction' }).format(names); // "Anna, Omar, or Yuki"
+new Intl.ListFormat('fr').format(names); // "Anna, Omar et Yuki"
+new Intl.ListFormat('es').format(['Ana', 'Inés']); // "Ana e Inés"
+new Intl.ListFormat('en', { type: 'unit', style: 'narrow' }).format(['5 ft', '7 in']); // "5 ft 7 in"
+
+new Intl.ListFormat('en').formatToParts(['Anna', 'Omar']);
+// [
+//   { type: 'element', value: 'Anna' },
+//   { type: 'literal', value: ' and ' },
+//   { type: 'element', value: 'Omar' },
+// ]
+```
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `format(list)` | The joined string |
+| `formatToParts(list)` | `element` and `literal` parts |
+| `resolvedOptions()` | `locale`, `type` and `style` |
+| `Intl.ListFormat.supportedLocalesOf(locales)` | The requested locales that have data |
+
+The list can be any iterable of strings. Any other element throws a `TypeError`.
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `type` | `"conjunction"`, `"disjunction"`, `"unit"` | `"conjunction"` |
+| `style` | `"long"`, `"short"`, `"narrow"` | `"long"` |
+| `localeMatcher` | `"lookup"`, `"best fit"` | `"best fit"` |
+
+## Notes
+
+- The output matches V8 (Node 22) on all 225 `ListFormat` cases of the correctness corpus.
+- `ListFormat` gains the least from native code: joining three strings is cheap in JavaScript, and
+  hermes-intl's cost is the JSI crossing plus decoding the packed parts. On a Pixel 8a, `format`
+  with 3 items takes 1.72 µs, against 0.77 µs with FormatJS's native Intl and 6.36 µs with the
+  FormatJS polyfills ([Benchmarks](/docs/benchmarks#native-per-call)).
+
+Standard API: [`Intl.ListFormat` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/ListFormat).

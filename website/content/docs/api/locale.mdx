@@ -1,0 +1,77 @@
+---
+title: Intl.Locale
+description: "Parse and build locale tags, add or remove likely subtags, and read week, text and calendar data."
+---
+
+Parses a locale tag into its parts, fills in or strips likely subtags, and reads locale data such
+as the first day of the week.
+
+```js
+const locale = new Intl.Locale('ar-EG');
+locale.language; // "ar"
+locale.region; // "EG"
+locale.maximize().toString(); // "ar-Arab-EG"
+locale.getWeekInfo(); // { firstDay: 6, weekend: [5, 6] }
+locale.getTextInfo(); // { direction: "rtl" }
+
+new Intl.Locale('en-Latn-US').minimize().toString(); // "en"
+new Intl.Locale('fr-FR', { calendar: 'gregory', hourCycle: 'h23' }).toString(); // "fr-FR-u-ca-gregory-hc-h23"
+new Intl.Locale('en-US').getHourCycles(); // ["h12"]
+new Intl.Locale('th-TH').getCalendars(); // ["buddhist", "gregory"]
+new Intl.Locale('fr-FR').getTimeZones(); // ["Europe/Paris"]
+```
+
+An `Intl.Locale` is accepted wherever a locale list is: by every hermes-intl constructor, and by
+Hermes's own [`DateTimeFormat` and `Collator`](/docs/api/hermes-own).
+
+## Properties
+
+`baseName`, `calendar`, `caseFirst`, `collation`, `firstDayOfWeek`, `hourCycle`, `language`,
+`numberingSystem`, `numeric`, `region`, `script` and `variants`.
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `maximize()` | A new `Intl.Locale` with the likely subtags added |
+| `minimize()` | A new `Intl.Locale` with the likely subtags removed |
+| `toString()` | The canonical tag |
+| `getCalendars()` | The calendars the region prefers, or the `-u-ca-` value |
+| `getCollations()` | `["emoji", "eor"]`, or the `-u-co-` value |
+| `getHourCycles()` | `["h12"]` or `["h23"]` for the region, or the `-u-hc-` value |
+| `getNumberingSystems()` | The locale's numbering system, or the `-u-nu-` value |
+| `getTextInfo()` | `{ direction }`: `"ltr"` or `"rtl"` |
+| `getTimeZones()` | The region's time zones, or `undefined` without a region |
+| `getWeekInfo()` | `{ firstDay, weekend }`, with days from 1 (Monday) to 7 (Sunday) |
+
+## Options
+
+Each option overrides that part of the tag.
+
+| Option | Values | Tag part |
+| --- | --- | --- |
+| `language`, `script`, `region`, `variants` | Subtags | The language ID |
+| `calendar` | A calendar, such as `"gregory"` | `-u-ca-` |
+| `collation` | A collation, such as `"phonebk"` | `-u-co-` |
+| `firstDayOfWeek` | `"mon"` to `"sun"`, or `0` to `7` | `-u-fw-` |
+| `hourCycle` | `"h11"`, `"h12"`, `"h23"`, `"h24"` | `-u-hc-` |
+| `caseFirst` | `"upper"`, `"lower"`, `"false"` | `-u-kf-` |
+| `numeric` | `true`, `false` | `-u-kn-` |
+| `numberingSystem` | A numbering system, such as `"arab"` | `-u-nu-` |
+
+## Differences from V8
+
+- `getHourCycles()` and `getCalendars()` use compact CLDR tables; ICU4X ships no hour-cycle data.
+- `getCollations()` returns the spec's fallback list, as no collation data is bundled.
+- `new Intl.Locale("und-150").language` is "und", as the spec says, where V8 returns `undefined`.
+
+## Performance
+
+On a Pixel 8a, the first `new Intl.Locale("pl-PL-u-ca-gregory")` takes 158 µs, against 855 µs with
+FormatJS's native Intl and 11,395 µs with the FormatJS polyfills. After that, FormatJS's native Intl
+is faster: 0.51 µs for `new Intl.Locale(tag)` against 19.4 µs, and 0.47 µs for `maximize()` against
+0.75 µs ([Benchmarks](/docs/benchmarks#native-per-call)).
+
+test262: 344 runs of `intl402/Locale` pass, the Locale Info methods included.
+
+Standard API: [`Intl.Locale` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Locale).
