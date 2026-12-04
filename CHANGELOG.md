@@ -1,5 +1,34 @@
 # Changelog
 
+# [0.5.0](https://github.com/magrinj/hermes-intl/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* close the list iterator when an element is not a string ([62b98a4](https://github.com/magrinj/hermes-intl/commit/62b98a48f9918930fd10831ba9e350ed2d16dbe1))
+* format decimal strings longer than 32,767 digits ([3a080e8](https://github.com/magrinj/hermes-intl/commit/3a080e8c5cac96741a56a78dbdb95ae073de844e))
+* group percents by their own pattern ([fb99f09](https://github.com/magrinj/hermes-intl/commit/fb99f09abeb0b4400782dda79c35d298200d95f6))
+* keep a range's affixes unless a currency or percent sign repeats ([839d7e8](https://github.com/magrinj/hermes-intl/commit/839d7e873d54e32e172538d788640405aa7897ec))
+* place the approximately sign where the sign goes ([aacf0c9](https://github.com/magrinj/hermes-intl/commit/aacf0c9d96d6082d67b7bc2e95019f035d8bcfe4))
+* put a plus sign inside the currency pattern ([a3637fe](https://github.com/magrinj/hermes-intl/commit/a3637fe2319e82dd276920ee0bf60a4a1efd2717))
+* return +0 for a -0 digit option ([5908d41](https://github.com/magrinj/hermes-intl/commit/5908d414249662867a9f21d97bc82b0bab85fc9c))
+* split locale tags without String.prototype.split ([20838b4](https://github.com/magrinj/hermes-intl/commit/20838b447d1d852d7c2880e904bcf03d870c941b))
+* use the exponential symbol of the numbering system ([94c2a83](https://github.com/magrinj/hermes-intl/commit/94c2a83fade604b6e61e89b25314f411a6fe5cf3))
+
+
+### Features
+
+* support ICU4X NumberFormat on Android ([4f0d586](https://github.com/magrinj/hermes-intl/commit/4f0d586e962893a766efdb465170a50854d00eba))
+
+
+### Performance Improvements
+
+* cache canonical tags, lookups and locale data in JS ([0869437](https://github.com/magrinj/hermes-intl/commit/08694370fb53f1215ebb4425dc19ae81299a6c51))
+* format lists without parts when every element is well formed ([a37f2a2](https://github.com/magrinj/hermes-intl/commit/a37f2a27c2d92c4938a84a77ceb8ca02f9b9f2b9))
+* reuse one formatter for toLocaleString without arguments ([7fea3eb](https://github.com/magrinj/hermes-intl/commit/7fea3eb27809712a4d62d51ff631db4e9bab02e2))
+* share Locale records between instances of the same tag ([d035b77](https://github.com/magrinj/hermes-intl/commit/d035b778ed1ae55c7e03a5a5b39fcb30c8525b9d))
+* share native formatters between instances with the same options ([16827f7](https://github.com/magrinj/hermes-intl/commit/16827f713d22b01a069f73231bee6ff15fedf63a))
+
 # [0.4.0](https://github.com/magrinj/hermes-intl/compare/v0.3.0...v0.4.0) (2026-11-25)
 
 
