@@ -1,0 +1,82 @@
+---
+title: Comparison
+description: "hermes-intl, the FormatJS polyfills, FormatJS's native Intl and Hermes's built-in Intl, side by side."
+---
+
+Four ways to get `Intl` on Hermes: Hermes alone, the FormatJS polyfills, FormatJS's native Intl
+([`@formatjs/react-native-hermes-intl`](https://formatjs.github.io/docs/guides/hermes-intl), 0.3.1
+measured) and hermes-intl. The measurements come from the same app on a Pixel 8a
+([Benchmarks](/docs/benchmarks)).
+
+## Features
+
+| | hermes-intl | FormatJS polyfills | FormatJS native | Hermes alone |
+| --- | --- | --- | --- | --- |
+| How | Native: a Rust core on ICU4X under a JS shell | JavaScript, with the locale data as JavaScript | Native | Native, backed by the platform |
+| `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `DurationFormat`, `Locale` | Yes | Yes, one package each | Yes | No |
+| `NumberFormat` | Replaces Hermes's own on iOS and Android | Hermes's own | Replaced | Its own: no `formatToParts` on iOS, no range methods on Android |
+| `DateTimeFormat`, `Collator` | Hermes's own, wrapped to accept an `Intl.Locale` | Hermes's own | Replaced | Its own |
+| Same output on iOS and Android | Yes | No | Not measured on iOS | Not measured |
+| Plurals of decimals | On the whole value, as in V8 | On the integer part | Not measured | No `PluralRules` |
+| Default locale, phone set to French | `fr-FR` | `en` | `en` | Not measured |
+
+hermes-intl passes 1,892 of the 1,900 test262 runs for its APIs ([Conformance](/docs/conformance)).
+Its correctness corpus hash is `713fb2ce` on the test host, iOS and Android. The FormatJS
+polyfills give `527cd73b` on Android and `a1690ca5` on iOS, and FormatJS's native Intl `4a3813b4`
+on the Pixel 8a.
+
+## Size and speed
+
+Pixel 8a, Android 16, release builds of the same app, medians of 5 alternated runs on 2026-12-03.
+Bold marks the better value.
+
+| | hermes-intl | FormatJS polyfills | FormatJS native |
+| --- | ---: | ---: | ---: |
+| APK, arm64-v8a | **34.2 MB** | 34.5 MB | 54.3 MB |
+| Native library | 11.1 MB | None, JavaScript only | 31.3 MB |
+| `Intl` setup at startup | **4.5 ms** | 24 ms | 49 ms |
+| Cold start to first frame | 166 ms | **146 ms** | 159 ms |
+| Memory (PSS) after the Bench run | **151 MB** | 160 MB | 201 MB |
+| First `new Intl.RelativeTimeFormat("pl")` | **107 µs** | 3,460 µs | 3,627 µs |
+| `PluralRules` `select(integer)` | 1.38 µs | 260 µs | **1.33 µs** |
+| `RelativeTimeFormat` `format` | **1.06 µs** | 292 µs | 1.28 µs |
+| `ListFormat` `format(3 items)` | 1.72 µs | 6.36 µs | **0.77 µs** |
+| `Locale` `new(tag)` | 19.4 µs | 139 µs | **0.51 µs** |
+
+The polyfills build also carries hermes-intl's native library, unused, as autolinking adds it to
+every build. Android reports its first frame before the JS screen, so the cold start does not see the
+`Intl` setup. With the polyfills, the JS bundle is 1,655 KB of bytecode against 1,255 KB with
+hermes-intl ([Benchmarks](/docs/benchmarks#polyfills-startup)).
+
+## When to pick which
+
+**hermes-intl** if your app runs React Native 0.86 or later with the New Architecture and Hermes,
+and you want the missing constructors fast, conformant, identical on iOS and Android, and in
+[worklets](/docs/worklets) too. Hermes's own `DateTimeFormat` and `Collator` stay. It costs 10.3 to
+11.2 MB of native code per Android ABI and 10.6 MB on iOS, or about 3.5 MB per ABI for 5 locales
+if you [build the binaries yourself](/docs/locales-and-size#fewer-locales).
+
+**FormatJS's native Intl** if you also want `DateTimeFormat` and `Collator` replaced: it replaces
+all 12 APIs. Once warm, it is about as fast per call, and ahead on `ListFormat`, `formatToParts` and
+`Intl.Locale` with options. In the same app, its APK was 54.3 MB against 34.2 MB, its `Intl` setup
+took 49 ms against 4.5 ms, and its first `RelativeTimeFormat` 3,627 µs against 107 µs, as it
+decompresses a locale's data on first use. Constructors called without a locale used `en` on a phone
+set to French.
+
+**The FormatJS polyfills** if you cannot add native code to the app: they are JavaScript. They are
+200 to 800 times slower per call on `PluralRules.select` and `RelativeTimeFormat.format`, carry
+their locale data in the bundle, give different output on iOS and Android, and select plurals of
+decimals on the integer part. Their current versions need
+`@babel/plugin-transform-class-static-block` to build with React Native's Babel preset.
+
+**Hermes alone** if you only need `NumberFormat`, `DateTimeFormat` and `Collator`. It has no
+`PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `DurationFormat`
+or `Locale`: without `PluralRules`, i18next falls back to a plural rule that only tells 1 from the
+rest. Its Apple `NumberFormat` lacks `formatToParts` and ignores `-u-nu-`; its Android one lacks the
+range methods and passes values to the formatter as doubles.
+
+## Other implementations
+
+Tzvetan Mikov's [Intl plugin for Hermes](https://github.com/tmikov/hermes/tree/hermes-intl) is not
+part of these measurements. Comparing with it showed that hermes-intl's locales with a script
+(sr-Latn, bs-Cyrl) fell back to root's plural rules, and how to read the right ones, fixed in 0.2.1.

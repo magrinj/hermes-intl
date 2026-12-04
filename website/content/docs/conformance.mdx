@@ -1,0 +1,125 @@
+---
+title: Conformance
+description: "test262 results, the correctness corpus shared by iOS, Android and the test host, and where hermes-intl differs from V8."
+---
+
+## test262
+
+Shipped configuration (514 locales), Hermes 250829098.0.17 with its Apple `Intl`,
+[test262](https://github.com/tc39/test262) pinned at `7ab7fafa` (`scripts/test262.sh`, run in CI).
+Each test runs in sloppy and strict mode:
+
+| Suite | Pass | Expected failures | Skipped |
+| --- | --- | --- | --- |
+| `intl402/PluralRules` | 102 | 2 | 1 |
+| `intl402/RelativeTimeFormat` | 158 | 0 | 1 |
+| `intl402/ListFormat` | 160 | 0 | 1 |
+| `intl402/Locale` (incl. Locale Info) | 344 | 0 | 1 |
+| `intl402/Intl/getCanonicalLocales` | 76 | 0 | 0 |
+| `intl402/NumberFormat`, `Number`, `BigInt` (iOS's NumberFormat) | 536 | 0 | 1 |
+| `intl402/Intl/supportedValuesOf` | 42 | 6 | 1 |
+| `intl402/Segmenter` | 154 | 0 | 2 |
+| `intl402/DisplayNames` | 112 | 0 | 1 |
+| `intl402/DurationFormat` | 208 | 0 | 6 |
+| **Total** | **1,892** runs | **8** runs | **15** files |
+
+1,892 of the 1,900 runs pass. The 8 others are 4 known failures, each failing in both modes.
+
+### Skipped
+
+- `proto-from-ctor-realm.js` in each folder needs `$262.createRealm`.
+- The tests that need Temporal: `calendars-required-by-intl-era-monthcode.js` and 6
+  `DurationFormat` tests that pass a `Temporal.Duration`.
+
+### Expected failures [#expected-failures]
+
+Listed in
+[`host/test262-expected-failures.txt`](https://github.com/magrinj/hermes-intl/blob/main/host/test262-expected-failures.txt),
+each failing in both modes:
+
+- `PluralRules/prototype/resolvedOptions/plural-categories-order.js` checks "gv" (Manx), which is not
+  in the recommended locale set.
+- `Intl/supportedValuesOf`: 2 tests check Hermes's own constructors on Apple platforms, whose
+  `Collator` echoes any collation and whose `DateTimeFormat` leaves `numberingSystem` out of
+  `resolvedOptions`. In a third, `DisplayNames` names 145 historic currencies that
+  `supportedValuesOf` leaves out, as V8 does.
+
+## Correctness corpus [#correctness-corpus]
+
+The correctness corpus
+([bench/corpus.js](https://github.com/magrinj/hermes-intl/blob/main/bench/corpus.js), 2,656 cases)
+runs on the device and hashes its output. With hermes-intl, the hash must be the same on the macOS
+test host, iOS and Android (`bench/corpus.hash`, checked in CI):
+
+| Implementation | Corpus hash |
+| --- | --- |
+| hermes-intl, on the test host, iOS and Android | `713fb2ce` |
+| FormatJS polyfills, Android | `527cd73b` |
+| FormatJS polyfills, iOS | `a1690ca5` |
+| FormatJS native, Android (Pixel 8a) | `4a3813b4` |
+
+FormatJS's output depends on the platform. hermes-intl's does not.
+
+## Against V8
+
+Node 22 (ICU 77, CLDR 47) on the same corpus:
+
+- **ListFormat:** identical on all 225 cases.
+- **RelativeTimeFormat:** identical except 4 French year phrases where CLDR changed ("l’an dernier"
+  vs "l’année dernière"), and `numeric: "auto"` with 0.9999: V8 rounds first and says "tomorrow",
+  the spec keys on `ToString(value)` and hermes-intl says "in 1 day".
+- **Locale:** identical except `new Intl.Locale("und-150").language`, undefined in V8 and "und" in
+  the spec.
+- **NumberFormat:** 5,702 outputs (20 locales, 19 option sets, 13 values) match V8 in 5,565 cases
+  with hermes-intl and 3,733 with Hermes's own Android `NumberFormat`, which it replaces. The rest
+  are CLDR 48 data and cases where V8 is wrong or ambiguous.
+- **PluralRules:** V8 and hermes-intl select plurals of decimals on the whole value. FormatJS
+  selects them on the integer part
+  ([bench/formatjs-plurals.js](https://github.com/magrinj/hermes-intl/blob/main/bench/formatjs-plurals.js)):
+
+| | V8 and hermes-intl | FormatJS |
+| --- | --- | --- |
+| `new Intl.PluralRules('ar').select(1.5)` | other | one |
+| `new Intl.PluralRules('ar').select(2.5)` | other | two |
+| `new Intl.PluralRules('en', { type: 'ordinal' }).select(1.5)` | other | one |
+
+So with FormatJS, "in 1.5 seconds" in Arabic reads "in one second".
+
+## Differences from V8 worth knowing [#differences-from-v8]
+
+- On iOS, a compact currency amount puts the locale's currency pattern around the compact number
+  ("1,2 M €" in Spanish where V8 has "1,2 M€"): CLDR's compact currency patterns are not bundled.
+- On iOS, English in continental Europe (en-150, en-DE, en-BE...) formats currencies with its CLDR
+  pattern ("1.234,50 €" in en-DE), where V8's ICU uses English's ("€1,234.50").
+- `new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(0.9999, "day")` is "in 1 day" (the
+  spec: the value is not exactly 1); V8 rounds first and says "tomorrow".
+- `getHourCycles()` and `getCalendars()` use compact CLDR tables; ICU4X ships no hour-cycle data.
+- `getCollations()` returns the spec's fallback list, as no collation data is bundled.
+- `Intl.Segmenter` splits Japanese and Chinese words with ICU4X's dictionary, which differs from
+  ICU's in places, keeps a Khmer consonant cluster (`ស្តី`) in one grapheme where V8 splits it, and
+  counts a lone `_` as a word.
+- `Intl.DisplayNames` uses CLDR 48 where Node 22 has CLDR 47, so a few names differ ("hindi" in
+  Portuguese, the new Caribbean guilder). As in V8, currency names ignore `style`.
+- `Intl.DurationFormat` follows the spec where V8 differs: units are added exactly
+  (`{ seconds: 10000000, nanoseconds: 1 }` ends in `.000000001`, not `.000000002`), a numeric unit
+  after a text one is a list item (`1 hr, 2 min, 3`, as in Safari, not `1 hr, 2 min:3`), and hours
+  have two digits in the digital style where CLDR says so (`01:02:03` in Afrikaans).
+- A single realm is assumed, as in React Native: subclassing across realms (`Reflect.construct`
+  with a `newTarget` from another realm) uses this realm's prototypes.
+
+## Also found
+
+- Hermes's `NumberFormat` ignores `-u-nu-` on Apple platforms and has no `formatToParts` on iOS.
+- FormatJS's current polyfills need `@babel/plugin-transform-class-static-block` to build with React
+  Native's Babel preset.
+- ICU4X gaps filled in the package: no RelativeTimeFormat C binding, number parts flattened in
+  relative-time output, 5 to 8 letter language subtags, `-u-` value aliases, "und" in likely
+  subtags, root symbols for an explicit `-u-nu-arab`, digits of the numbering systems no shipped
+  locale defaults to, a currency symbol equal to its code replaced by an ancestor's, only the
+  default calendar per region, no hour-cycle data.
+
+## Run the checks
+
+test262 and the corpus run on a macOS test host with Hermes built from source: `bun run test262` and
+`scripts/corpus.sh`. The one-time setup and the other checks are in
+[CONTRIBUTING.md](https://github.com/magrinj/hermes-intl/blob/main/.github/CONTRIBUTING.md#checks).

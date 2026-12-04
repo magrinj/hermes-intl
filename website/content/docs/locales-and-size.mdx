@@ -1,0 +1,93 @@
+---
+title: Locales and size
+description: "514 locales compiled in, how a locale is resolved, what the binaries weigh, and how to ship fewer locales."
+---
+
+## Locales
+
+The binaries include ICU4X's recommended set of 514 locales
+([list](https://github.com/magrinj/hermes-intl/blob/main/rust/locales/recommended.txt)), with their
+CLDR data compiled in. Every constructor reads the same set, on iOS and Android alike.
+
+A requested locale outside the set falls back to its parent, then to the device locale, like any
+`Intl` implementation. `resolvedOptions().locale` shows the result, and `supportedLocalesOf` tells
+which locales have data:
+
+```js
+new Intl.PluralRules('fr-XX').resolvedOptions().locale; // "fr"
+Intl.PluralRules.supportedLocalesOf(['fr-CA', 'gv']); // ["fr-CA"]
+```
+
+"gv" (Manx) is not in the set, so `new Intl.PluralRules('gv')` uses the device locale. Both
+`localeMatcher` values use the lookup algorithm.
+
+## Default locale
+
+Constructors called without a locale use the device's:
+
+- On Android, React Native's `I18nManager` reports Java's `Locale.toString()` format
+  (`zh_CN_#Hans`), which hermes-intl converts to BCP 47 (`zh-Hans-CN`).
+- On iOS, React Native reports nothing, so hermes-intl asks CoreFoundation for the first preferred
+  language: the UI language, not the region.
+
+The device locale is resolved against the set like any other. When nothing matches, the default is
+`en`. It is read once, when hermes-intl installs: at startup, and again on each reload.
+
+## Size
+
+Native size added, with the 514 locales:
+
+| Platform | Native size added |
+| --- | --- |
+| Android arm64-v8a | 11.13 MB |
+| Android armeabi-v7a | 10.33 MB |
+| Android x86_64 | 11.20 MB |
+| Android x86 | 10.58 MB |
+| iOS, arm64 device | 10.59 MB |
+
+Of that, `Intl.DisplayNames` takes about 4.5 MB (the names of every language, region, script and
+currency, in each of the 514 locales), `Intl.Segmenter` 2.4 MB (almost all the Chinese and Japanese
+word dictionary) and `Intl.NumberFormat` 2.3 MB (currency names, compact and unit patterns).
+
+On the JavaScript side, the shell is 73 KB of source and 66 KB of Hermes bytecode. In the example
+app, the JS bundle is 1,255 KB with hermes-intl and 1,655 KB with the FormatJS polyfills, which
+carry their locale data as JavaScript. The arm64-v8a APK of that app is 34.2 MB with hermes-intl and
+54.3 MB with FormatJS's native Intl ([Benchmarks](/docs/benchmarks#native-startup)).
+
+The npm tarball is 31.6 MB packed and 65.8 MB unpacked: it carries the prebuilt binaries for every
+Android ABI and for iOS, so apps do not build Rust.
+
+## Fewer locales [#fewer-locales]
+
+To ship only your app's locales, build the binaries yourself. With 5 locales (en, fr, de, pl, ar),
+the native size drops to:
+
+| Platform | Native size, 5 locales |
+| --- | --- |
+| Android arm64-v8a | 3.50 MB |
+| Android armeabi-v7a | 3.31 MB |
+| iOS | 4.17 MB |
+
+The Segmenter dictionary is included: the word segmentation dictionaries and models do not depend
+on the locales.
+
+From a clone of the repository, with the
+[prerequisites](https://github.com/magrinj/hermes-intl/blob/main/.github/CONTRIBUTING.md#prerequisites)
+installed (Bun, rustup with the Android and iOS targets, Xcode, Android Studio with NDK
+27.1.12297006), generate the data for your locales and rebuild:
+
+```sh
+bun install
+cargo install icu4x-datagen --version 2.3 --features unstable
+export HERMES_INTL_LOCALES="en fr de pl ar"
+export ICU4X_DATA_DIR=$PWD/rust/target/data
+icu4x-datagen --markers all --locales $HERMES_INTL_LOCALES --format baked --out $ICU4X_DATA_DIR --overwrite
+bun run prebuilt
+```
+
+`bun run prebuilt` writes the binaries to `prebuilt/`, which the npm package ships; `npm pack` then
+gives a package with them, and refuses to pack without them. Your locale list becomes the set of
+available locales. If it has no `en`, its first locale is the default when nothing matches.
+
+The full instructions are in
+[CONTRIBUTING.md](https://github.com/magrinj/hermes-intl/blob/main/.github/CONTRIBUTING.md#custom-locale-set).

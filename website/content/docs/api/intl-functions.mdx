@@ -1,0 +1,48 @@
+---
+title: getCanonicalLocales and supportedValuesOf
+description: "Intl.getCanonicalLocales, replaced so it accepts Intl.Locale objects, and Intl.supportedValuesOf."
+---
+
+## Intl.getCanonicalLocales [#getcanonicallocales]
+
+Canonicalizes a locale or a list of locales, and drops duplicates.
+
+```js
+Intl.getCanonicalLocales(['EN-us', new Intl.Locale('fr-ca')]); // ["en-US", "fr-CA"]
+Intl.getCanonicalLocales(['iw', 'en-US', 'en-us']); // ["he", "en-US"]
+```
+
+Hermes's own cannot see hermes-intl's `Intl.Locale` objects, so hermes-intl replaces it with the
+spec version when it installs `Intl.Locale`. A malformed tag throws a `RangeError`.
+
+test262: 76 runs of `intl402/Intl/getCanonicalLocales` pass.
+
+## Intl.supportedValuesOf [#supportedvaluesof]
+
+Lists the values a key supports. hermes-intl installs it when Hermes has none.
+
+```js
+Intl.supportedValuesOf('currency').includes('EUR'); // true
+Intl.supportedValuesOf('timeZone').includes('Europe/Paris'); // true
+```
+
+| Key | Values |
+| --- | --- |
+| `calendar` | The calendars Hermes's own `DateTimeFormat` accepts |
+| `collation` | The collations Hermes's own `Collator` accepts |
+| `currency` | The ISO 4217 codes in current use, from CLDR |
+| `numberingSystem` | The numbering systems with simple digits |
+| `timeZone` | The primary IANA time zone IDs, from ICU4X's data |
+| `unit` | The simple units `Intl.NumberFormat` accepts |
+
+Any other key throws a `RangeError`. The values Hermes's own constructors take differ between
+platforms, so the calendars, collations and units are checked on the device, once, on first use.
+
+test262: 42 runs of `intl402/Intl/supportedValuesOf` pass. The 6 expected failures are 3 tests in
+both modes: 2 check Hermes's own `Collator` and `DateTimeFormat` on Apple platforms, and one checks
+the 145 historic currencies that `Intl.DisplayNames` names but `supportedValuesOf` leaves out, as V8
+does ([Conformance](/docs/conformance#expected-failures)).
+
+Standard API on MDN:
+[`Intl.getCanonicalLocales`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/getCanonicalLocales),
+[`Intl.supportedValuesOf`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/supportedValuesOf).

@@ -1,0 +1,53 @@
+---
+title: DateTimeFormat and Collator
+description: "Hermes's own Intl.DateTimeFormat and Intl.Collator stay in charge, wrapped so they accept an Intl.Locale."
+---
+
+hermes-intl does not replace `Intl.DateTimeFormat`, `Intl.Collator`, `Date` `toLocale*String` or
+`localeCompare`: Hermes's own stay in charge, backed by the platform. hermes-intl only wraps them so
+they accept an `Intl.Locale` object as the locale.
+
+```js
+const fr = new Intl.Locale('fr-FR');
+const date = new Date(Date.UTC(2026, 0, 15, 12));
+
+new Intl.DateTimeFormat(fr, { dateStyle: 'long', timeZone: 'UTC' }).format(date); // "15 janvier 2026"
+date.toLocaleDateString(fr, { dateStyle: 'long', timeZone: 'UTC' }); // "15 janvier 2026"
+new Intl.Collator(new Intl.Locale('sv')).compare('z', 'ö'); // -1
+'ä'.localeCompare('z', new Intl.Locale('sv')); // 1
+```
+
+## Why the wrappers
+
+Hermes reads a lone `Intl.Locale` object as an empty list, so it would format in the default
+locale. The wrappers hand Hermes the object's tag instead. Lists go through untouched: Hermes reads
+a Locale inside a list through its `toString`, which returns the tag. Instances of a subclass get
+the subclass's prototype. Everything else, names and output included, stays Hermes's.
+
+## What is wrapped
+
+- `Intl.DateTimeFormat` and its `supportedLocalesOf`
+- `Intl.Collator` and its `supportedLocalesOf`
+- `Date.prototype.toLocaleString`, `toLocaleDateString` and `toLocaleTimeString`
+- `String.prototype.localeCompare`, `toLocaleLowerCase` and `toLocaleUpperCase`
+- `Intl.NumberFormat` and `Number` and `BigInt` `toLocaleString`, on a Hermes whose `NumberFormat`
+  hermes-intl does not [replace](/docs/api/number-format)
+
+The wrappers come with hermes-intl's `Intl.Locale`: they are installed when Hermes has no
+`Intl.Locale` of its own.
+
+## Platform differences
+
+These are Hermes's implementations, backed by the platform, so their output can differ between iOS
+and Android. On Apple platforms, Hermes's `Collator` echoes any collation, and its `DateTimeFormat`
+leaves `numberingSystem` out of `resolvedOptions`: 2 `supportedValuesOf` tests of test262 fail
+there ([Conformance](/docs/conformance#expected-failures)).
+
+hermes-intl has no `DateTimeFormat` or `Collator` replacement yet. FormatJS's native Intl replaces
+both ([Comparison](/docs/comparison)).
+
+Standard API on MDN:
+[`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat),
+[`Intl.Collator`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Collator),
+[`Date.prototype.toLocaleString`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleString),
+[`String.prototype.localeCompare`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/localeCompare).

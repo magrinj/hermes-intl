@@ -1,0 +1,75 @@
+---
+title: Introduction
+description: "Native Intl constructors for React Native's Hermes engine, backed by ICU4X, with the same output on iOS and Android."
+---
+
+hermes-intl adds the `Intl` constructors that React Native's [Hermes](https://github.com/facebook/hermes)
+engine lacks: `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`,
+`DurationFormat` and `Locale`. They are native, built on [ICU4X](https://github.com/unicode-org/icu4x)
+with the CLDR locale data compiled in. On iOS and Android it also replaces Hermes's own
+`Intl.NumberFormat` with a full one. It is a drop-in replacement for the
+[FormatJS](https://formatjs.github.io/) polyfills.
+
+Nothing to learn: it is the standard API.
+
+```js
+import 'hermes-intl';
+
+new Intl.PluralRules('pl').select(3); // "few"
+new Intl.RelativeTimeFormat('fr', { numeric: 'auto' }).format(-1, 'day'); // "hier"
+new Intl.ListFormat('en', { type: 'conjunction' }).format(['Anna', 'Omar', 'Yuki']); // "Anna, Omar, and Yuki"
+new Intl.DisplayNames('fr', { type: 'region' }).of('DE'); // "Allemagne"
+new Intl.DurationFormat('en', { style: 'digital' }).format({ hours: 1, minutes: 2 }); // "1:02:00"
+new Intl.Locale('ar-EG').maximize().getWeekInfo(); // { firstDay: 6, weekend: [5, 6] }
+```
+
+Code and libraries that use these constructors, such as i18next, react-intl and Luxon, pick them up
+without changes.
+
+## Why hermes-intl
+
+- **Fast.** `PluralRules.select` and `RelativeTimeFormat.format` are 200 to 800 times faster than
+  the FormatJS polyfills on a Pixel 8a. Screens that format dates and counts open about twice as
+  fast, and the worst frame of a fast scroll is half as long. See [Benchmarks](/docs/benchmarks).
+- **Correct, and the same everywhere.** It passes test262 for these APIs, with 4 known failures,
+  and gives byte-identical output on iOS and Android. FormatJS output depends on the platform, and
+  its plurals for decimals are wrong in some languages. See [Conformance](/docs/conformance).
+- **Drop-in.** It installs the standard `Intl` constructors. The app ships about 400 KB less
+  JavaScript, and 10.3 to 11.2 MB more native code per Android ABI, 10.6 MB on iOS, most of it the
+  names of every language, region and currency in 514 locales.
+  [Fewer locales](/docs/locales-and-size#fewer-locales) make it much smaller.
+
+## What's included
+
+| API | What you get |
+| --- | --- |
+| [`Intl.PluralRules`](/docs/api/plural-rules) | `select`, `selectRange`, every digit option, compact notation |
+| [`Intl.RelativeTimeFormat`](/docs/api/relative-time-format) | `format`, `formatToParts`, `numeric: "auto"`, numbering systems |
+| [`Intl.ListFormat`](/docs/api/list-format) | Conjunction, disjunction and unit lists, in three styles |
+| [`Intl.NumberFormat`](/docs/api/number-format) | Replaces Hermes's own on iOS and Android: `formatToParts`, ranges, exact decimal strings |
+| [`Intl.Segmenter`](/docs/api/segmenter) | Graphemes, words and sentences, with dictionary word breaks for Chinese, Japanese, Thai, Lao, Khmer and Burmese |
+| [`Intl.DisplayNames`](/docs/api/display-names) | Names of languages, regions, scripts, currencies, calendars and date-time fields |
+| [`Intl.DurationFormat`](/docs/api/duration-format) | Long, short, narrow and digital styles, every per-unit option |
+| [`Intl.Locale`](/docs/api/locale) | Every getter, `maximize`, `minimize` and the Locale Info methods |
+| [`Intl.getCanonicalLocales`, `Intl.supportedValuesOf`](/docs/api/intl-functions) | A `getCanonicalLocales` that accepts `Intl.Locale` objects, and `supportedValuesOf` |
+| [`Intl.DateTimeFormat`, `Intl.Collator`](/docs/api/hermes-own) | Hermes's own, wrapped so they accept an `Intl.Locale` |
+
+Each constructor is installed only if Hermes lacks it. On other engines (JSC, the web) the import
+does nothing.
+
+## Requirements
+
+- React Native 0.86 or later, with the New Architecture
+- Hermes, the default engine
+- With Expo, a development build (`npx expo prebuild`), not Expo Go
+
+Tested on React Native 0.87.1 and Expo SDK 57.
+
+## Next steps
+
+<Cards>
+  <Card title="Installation" href="/docs/installation" description="Add the package and import it before anything that uses Intl." />
+  <Card title="Migrating from FormatJS" href="/docs/migrating-from-formatjs" description="The eight polyfill packages to remove, and what changes." />
+  <Card title="API reference" href="/docs/api/plural-rules" description="Options, methods and differences from V8, constructor by constructor." />
+  <Card title="Benchmarks" href="/docs/benchmarks" description="Pixel 8a measurements against the FormatJS polyfills and FormatJS's native Intl." />
+</Cards>

@@ -1,0 +1,68 @@
+---
+title: Worklets
+description: "Install the same Intl constructors on react-native-worklets runtimes, so worklets format without a trip to the JS thread."
+---
+
+A worklet runs on its own runtime, and the constructors hermes-intl installs on the JS runtime are
+not there. `installOnWorkletRuntime` installs them on the UI runtime, or on a runtime you created.
+
+```js
+import { installOnWorkletRuntime } from 'hermes-intl';
+
+installOnWorkletRuntime();        // the UI runtime
+installOnWorkletRuntime(runtime); // one from createWorkletRuntime
+```
+
+## Requirements
+
+- [react-native-worklets](https://docs.swmansion.com/react-native-worklets/) 0.13 or later
+  (Reanimated 4). It is an optional peer dependency of hermes-intl.
+- Its Babel plugin, `react-native-worklets/plugin`, last in your Babel plugins.
+- `import 'hermes-intl'` on the first line of the entry file, as in [Installation](/docs/installation).
+
+## Usage
+
+Call it once for each runtime that formats, at startup:
+
+```js
+// index.js
+import { installOnWorkletRuntime } from 'hermes-intl'; // first line: installs Intl on the JS runtime
+
+installOnWorkletRuntime(); // and on the UI runtime
+```
+
+A runtime from `createWorkletRuntime` takes the same call with the runtime:
+
+```js
+import { installOnWorkletRuntime } from 'hermes-intl';
+import { createWorkletRuntime, runOnRuntimeSync } from 'react-native-worklets';
+
+const runtime = createWorkletRuntime({ name: 'formatting' });
+installOnWorkletRuntime(runtime);
+
+runOnRuntimeSync(runtime, () => {
+  'worklet';
+  return new Intl.RelativeTimeFormat('fr', { numeric: 'auto' }).format(-1, 'day');
+}); // "hier"
+```
+
+On the UI runtime, Reanimated worklets, such as a `useAnimatedProps` callback, can then format each
+frame themselves. The example app's
+[Worklets screen](https://github.com/magrinj/hermes-intl/blob/main/example/src/Worklets.js) shows a
+relative time formatted on the JS thread after a `scheduleOnRN` hop, and the same text formatted in
+the UI worklet: block the JS thread, and only the second keeps updating.
+
+## Behavior
+
+- Synchronous: the constructors are there when it returns.
+- Does nothing off Hermes, or when the native module was not found at startup.
+- Throws `hermes-intl: installOnWorkletRuntime needs react-native-worklets.` when that package is
+  not installed.
+
+## How it works
+
+hermes-intl's host functions are a `jsi::HostObject` whose functions are made in the runtime that
+reads them, and the JS shell (`js/bootstrap.js`) carries a `'worklet'` directive. Under
+react-native-worklets' Babel plugin, `installOnWorkletRuntime` runs that shell on the other runtime
+with the same HostObject, which worklets passes by reference: `runOnUISync` for the UI runtime,
+`runOnRuntimeSync` for one you created. See [Architecture](/docs/architecture#worklet-runtimes).

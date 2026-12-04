@@ -72,7 +72,7 @@
   "bugs": {
     "url": "https://github.com/magrinj/hermes-intl/issues"
   },
-  "homepage": "https://github.com/magrinj/hermes-intl#readme",
+  "homepage": "https://magrinj.github.io/hermes-intl/",
   "release-it": {
     "git": {
       "commitMessage": "chore: release v${version}",

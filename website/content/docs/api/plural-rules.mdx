@@ -1,0 +1,66 @@
+---
+title: Intl.PluralRules
+description: "The plural category of a number or a range, for cardinals and ordinals."
+---
+
+Picks the plural category of a number in a locale: `zero`, `one`, `two`, `few`, `many` or `other`.
+It is what i18n libraries use to choose a translation key.
+
+```js
+const pl = new Intl.PluralRules('pl');
+pl.select(1); // "one"
+pl.select(3); // "few"
+pl.select(5); // "many"
+pl.select(1.5); // "other"
+pl.resolvedOptions().pluralCategories; // ["one", "few", "many", "other"]
+
+new Intl.PluralRules('en', { type: 'ordinal' }).select(22); // "two"
+new Intl.PluralRules('en', { minimumFractionDigits: 1 }).select(1); // "other"
+new Intl.PluralRules('fr').selectRange(0, 1); // "one"
+```
+
+The digit options change the category: with one fraction digit, 1 is "1.0", which is `other` in
+English.
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `select(number)` | The category of a number, a decimal string or a BigInt |
+| `selectRange(start, end)` | The category of a range |
+| `resolvedOptions()` | The locale and options in use, with `pluralCategories` |
+| `Intl.PluralRules.supportedLocalesOf(locales)` | The requested locales that have data |
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `type` | `"cardinal"`, `"ordinal"` | `"cardinal"` |
+| `notation` | `"standard"`, `"scientific"`, `"engineering"`, `"compact"` | `"standard"` |
+| `compactDisplay` | `"short"`, `"long"` | `"short"` |
+| `minimumIntegerDigits` | 1 to 21 | 1 |
+| `minimumFractionDigits`, `maximumFractionDigits` | 0 to 100 | 0 and 3 |
+| `minimumSignificantDigits`, `maximumSignificantDigits` | 1 to 21 | Unset |
+| `roundingIncrement` | 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000 | 1 |
+| `roundingMode` | `"ceil"`, `"floor"`, `"expand"`, `"trunc"`, `"halfCeil"`, `"halfFloor"`, `"halfExpand"`, `"halfTrunc"`, `"halfEven"` | `"halfExpand"` |
+| `roundingPriority` | `"auto"`, `"morePrecision"`, `"lessPrecision"` | `"auto"` |
+| `trailingZeroDisplay` | `"auto"`, `"stripIfInteger"` | `"auto"` |
+| `localeMatcher` | `"lookup"`, `"best fit"` | `"best fit"` |
+
+The digit options round the number the way `Intl.NumberFormat` would before the category is
+picked, compact notation included.
+
+## Notes
+
+- Decimals are selected on the whole value, as in V8. The FormatJS polyfills select on the integer
+  part: `new Intl.PluralRules('ar').select(1.5)` is `one` there, `other` in V8 and hermes-intl
+  ([details](/docs/migrating-from-formatjs#what-changes-in-the-output)).
+- Strings and BigInts keep their exact value: they cross to the native side as a decimal string.
+- Locales with a script read their language's rules: `sr-Latn` and `bs-Cyrl` have `one`, `few`
+  and `other`.
+- On a Pixel 8a, `select` takes 1.38 µs for an integer, 1.15 µs for a decimal, and `selectRange`
+  1.49 µs ([Benchmarks](/docs/benchmarks#native-per-call)).
+- test262: 102 runs pass. The 2 expected failures are one test, run in both modes, that checks
+  "gv" (Manx), which is not in the shipped locale set.
+
+Standard API: [`Intl.PluralRules` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules).

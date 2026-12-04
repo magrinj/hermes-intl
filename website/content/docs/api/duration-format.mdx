@@ -1,0 +1,71 @@
+---
+title: Intl.DurationFormat
+description: "Durations such as '1 hr, 30 min' or '1:02:00', with every per-unit style and display option."
+---
+
+Formats a duration, given as an object of units.
+
+```js
+new Intl.DurationFormat('en', { style: 'long' }).format({ hours: 1, minutes: 30 }); // "1 hour, 30 minutes"
+new Intl.DurationFormat('en').format({ hours: 1, minutes: 30 }); // "1 hr, 30 min"
+new Intl.DurationFormat('en', { style: 'narrow' }).format({ hours: 1, minutes: 30 }); // "1h 30m"
+new Intl.DurationFormat('de', { style: 'long' }).format({ days: 2, hours: 3 }); // "2 Tage, 3 Stunden"
+new Intl.DurationFormat('en', { style: 'digital' }).format({ hours: 1, minutes: 2 }); // "1:02:00"
+new Intl.DurationFormat('en', { style: 'digital', fractionalDigits: 3 }).format({ minutes: 1, seconds: 5, milliseconds: 250 }); // "0:01:05.250"
+```
+
+## The duration
+
+An object with any of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`,
+`milliseconds`, `microseconds` and `nanoseconds`. Each value must be an integer, all of the same
+sign, and at least one must be there. A string such as `"PT1H"` throws a `RangeError`.
+
+## Methods
+
+| Method | Returns |
+| --- | --- |
+| `format(duration)` | The formatted duration |
+| `formatToParts(duration)` | The same as parts; number and unit parts carry their `unit` (`hour`, `minute`...) |
+| `resolvedOptions()` | `locale`, `numberingSystem`, `style`, each unit's style and display, and `fractionalDigits` when set |
+| `Intl.DurationFormat.supportedLocalesOf(locales)` | The requested locales that have data |
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `style` | `"long"`, `"short"`, `"narrow"`, `"digital"` | `"short"` |
+| `years`, `months`, `weeks`, `days` | `"long"`, `"short"`, `"narrow"` | From `style` |
+| `hours`, `minutes`, `seconds` | `"long"`, `"short"`, `"narrow"`, `"numeric"`, `"2-digit"` | From `style` |
+| `milliseconds`, `microseconds`, `nanoseconds` | `"long"`, `"short"`, `"narrow"`, `"numeric"` | From `style` |
+| `yearsDisplay` to `nanosecondsDisplay` | `"auto"`, `"always"` | See below |
+| `fractionalDigits` | 0 to 9 | Unset |
+| `numberingSystem` | A numbering system such as `"arab"` | The locale's |
+| `localeMatcher` | `"lookup"`, `"best fit"` | `"best fit"` |
+
+A unit without its own style takes `style`, or `numeric` after a numeric unit. Below a second, a
+numeric unit becomes the fraction of the seconds. A unit given its own style is always shown, even
+at zero, and so are minutes and seconds after a numeric unit; the others are shown when they are
+not zero. With `style: "digital"`, years to days are short, and hours, minutes and seconds are
+numeric and always shown.
+
+## Differences from V8
+
+hermes-intl follows the spec where V8 differs:
+
+- Units are added exactly: `{ seconds: 10000000, nanoseconds: 1 }` ends in `.000000001`, not
+  `.000000002`.
+- A numeric unit after a text one is a list item: `1 hr, 2 min, 3`, as in Safari, not
+  `1 hr, 2 min:3`.
+- Hours have two digits in the digital style where CLDR says so: `01:02:03` in Afrikaans.
+
+```js
+new Intl.DurationFormat('en', { seconds: 'numeric' }).format({ hours: 1, minutes: 2, seconds: 3 }); // "1 hr, 2 min, 3"
+new Intl.DurationFormat('af', { style: 'digital' }).format({ hours: 1, minutes: 2, seconds: 3 }); // "01:02:03"
+```
+
+## Notes
+
+- test262: 208 runs pass. The 6 skipped files pass a `Temporal.Duration`, and Hermes has no
+  Temporal.
+
+Standard API: [`Intl.DurationFormat` on MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DurationFormat).
